@@ -1,0 +1,21 @@
+# installed and built
+node_modules/
+.venv/
+dist/
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+*.log
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# downloaded data and reference photos: never publish
+raw/
+refs/
+
+# screenshots
+shots/
