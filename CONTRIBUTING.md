@@ -12,6 +12,14 @@ Local knowledge is the most useful thing you can bring. If you know a street, te
 
 **Keep each change small.** Before you open a pull request, run `npm run typecheck`, `npm run lint` and `npm test`. The pull request runs them again.
 
-**AI tools are welcome.** You are responsible for what you submit, so check it first.
+**Name each commit by type.** Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): summary`. The scope is optional. Two examples: `feat(terrain): show the hill and the bay` and `fix: stop the bike at walls`. The types are feat, fix, docs, refactor, perf, test, build, ci, chore and revert. The pull request checks them.
+
+**AI tools are welcome.** You are responsible for what you submit, so check it first. You can credit a tool on the last line of the commit message, after a blank line. This is optional. For example:
+
+```text
+fix: stop the bike at walls
+
+Co-authored-by: omp (Claude Opus 5.6, medium effort) <noreply@anthropic.com>
+```
 
 By contributing you agree that your code is under the [MIT licence](LICENSE).
