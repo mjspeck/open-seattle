@@ -89,7 +89,7 @@ The [King County GIS open data site](https://gis-kingcounty.opendata.arcgis.com/
 | [Washington State Ferries](https://business.wsdot.wa.gov/Transit/csv_files/wsf/google_transit.zip) (GTFS) | [26 Dec 2026 to 14 Feb 2027](https://mobilitydatabase.org/feeds/gtfs/mdb-283) | Sailings and route shapes, with Seattle to Bainbridge Island and Bremerton | **Unconfirmed.** The file has no terms. The [state's feed list](http://data.wsdot.wa.gov/gtfs/list.html) tells users to ask each agency |
 | [Seattle Center Monorail](https://github.com/Seattle-Monorail-Services/gtfs) (GTFS) | 17 Dec 2026 to 27 May 2027 | Trips between Seattle Center and Westlake, with the track shape | **Unconfirmed.** The repository has no licence |
 
-Sound Transit also links to all four files. Its terms name the ferries, and apply to data taken through its portal. The ferry [schedule API](https://wsdot.wa.gov/ferries/api/schedule/documentation/) needs a free access code. The file does not.
+Sound Transit's page links to feeds from all four agencies. Its terms name the ferries, and apply to data taken through its portal. The ferry [schedule API](https://wsdot.wa.gov/ferries/api/schedule/documentation/) needs a free access code. The file does not.
 
 ### OpenStreetMap
 
