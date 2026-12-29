@@ -8,7 +8,7 @@ Local knowledge is the most useful thing you can bring. If you know a street, te
 
 **Leave out** private people and the security details of any building.
 
-**Write TypeScript.** The browser code and the Node tools are TypeScript. We do not accept new `.js` source files.
+**Use the right language.** The browser code and the Node tools are TypeScript. We do not accept new `.js` source files. The data pipeline is Python.
 
 **Keep each change small.** Before you open a pull request, run `npm run typecheck`, `npm run lint` and `npm test`. The pull request runs them again.
 
