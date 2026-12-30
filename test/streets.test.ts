@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BufferGeometry, Float32BufferAttribute } from "three";
 import { CELL, drapePolygons } from "../src/world/drape.ts";
+import { type GroundMeta, readGround } from "../src/world/height-grid.ts";
 import {
   along,
   layStair,
@@ -123,6 +124,53 @@ test("surfaces follow the ground in pieces no wider than a grid cell", () => {
     assert.ok(
       (bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0,
       "must face up",
+    );
+    // No triangle crosses the south-west to north-east diagonal of its cell.
+    const sums = [ax + az, bx + bz, cx + cz].map((v) => v / CELL);
+    assert.ok(
+      Math.max(...sums) <= Math.floor(Math.min(...sums) + 1e-9) + 1 + 1e-9,
+    );
+  }
+});
+
+test("no road or sidewalk in the baked map dips below the drawn ground", () => {
+  const bin = readFileSync(
+    new URL("../public/data/ground.bin", import.meta.url),
+  );
+  const { heightAt } = readGround(
+    read("../public/data/ground.json") as GroundMeta,
+    new Uint8Array(bin).buffer,
+  );
+  // Weights of the three corners: the middle of each edge, then spots inside.
+  const samples = [
+    [1 / 2, 1 / 2, 0],
+    [0, 1 / 2, 1 / 2],
+    [1 / 2, 0, 1 / 2],
+    [1 / 3, 1 / 3, 1 / 3],
+    [2 / 3, 1 / 6, 1 / 6],
+    [1 / 6, 2 / 3, 1 / 6],
+    [1 / 6, 1 / 6, 2 / 3],
+  ] as const;
+  for (const [name, polygons] of Object.entries(data.areas)) {
+    // No lift above the ground, so the offset that streets add cannot hide a dip.
+    const p = drapePolygons(polygons, heightAt);
+    assert.ok(p.length > 0, `no ${name} triangles`);
+    let worst = { depth: 0, x: 0, z: 0 };
+    for (let i = 0; i < p.length; i += 9) {
+      for (const [u, v, w] of samples) {
+        const mix = (axis: number): number =>
+          u * (p[i + axis] as number) +
+          v * (p[i + 3 + axis] as number) +
+          w * (p[i + 6 + axis] as number);
+        const x = mix(0);
+        const z = mix(2);
+        const depth = heightAt(x, z) - mix(1);
+        if (depth > worst.depth) worst = { depth, x, z };
+      }
+    }
+    assert.ok(
+      worst.depth < 1e-6,
+      `${name} is ${worst.depth} m under the ground at ${worst.x}, ${worst.z}`,
     );
   }
 });
