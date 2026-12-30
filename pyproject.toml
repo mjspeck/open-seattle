@@ -5,7 +5,9 @@ description = "Turns public data into the files that the game reads"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+    "laspy[lazrs]>=2.7.0",
     "numpy>=2.6.0",
+    "pyproj>=3.8.0",
     "rasterio>=1.5.2",
     "shapely>=2.2.0",
 ]
