@@ -20,9 +20,6 @@
         -webkit-user-select: none;
         user-select: none;
       }
-      [hidden] {
-        display: none !important;
-      }
       nav {
         position: fixed;
         right: calc(12px + env(safe-area-inset-right));
@@ -81,6 +78,10 @@
       #start .small {
         margin-bottom: 0;
         font-size: 12px;
+      }
+      #start[hidden],
+      nav[hidden] {
+        display: none;
       }
     </style>
   </head>
