@@ -2,7 +2,7 @@
 
 Open Seattle will be a 3D Seattle that you can walk around in, in a web browser. We build it from public data, and it is open to everyone.
 
-**Status: just started.** There is nothing to play yet. The repository holds this page, the rules for contributing, a plan, and one small module that reads and writes links to a spot in the city.
+**Status: just started.** The page shows a flat placeholder for the ground around Pike Place Market.
 
 ## How to help
 
@@ -10,19 +10,32 @@ Open Seattle will be a 3D Seattle that you can walk around in, in a web browser.
 - **You know a data source.** Open an issue with its link and its licence.
 - **You write code.** Read [CONTRIBUTING.md](CONTRIBUTING.md), then open an issue before you start something large.
 
-The browser code and the Node tools are TypeScript. The data pipeline will be Python.
+The browser code and the Node tools are TypeScript. The data pipeline is Python.
 
 The [plan](docs/PLAN.md) covers the data, the code to start from, the first area and the first steps.
 
-## Run the checks
+## Run the page
 
 You need [Node.js](https://nodejs.org) 26.
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run build` writes the site to `dist/`, which works on any web host, also in a subfolder.
+
+## Run the checks
+
+The Python checks need [uv](https://docs.astral.sh/uv/).
 
 ```sh
 npm install
 npm run typecheck
 npm run lint
 npm test
+uv run ruff check .
+uv run python -m unittest discover -s pipeline -t .
 ```
 
 ## Thanks
@@ -38,4 +51,4 @@ This project has no connection to [Open Seattle](https://openseattle.org), the c
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). Data keeps the terms of its source.
+The code is under the [MIT licence](LICENSE). Data keeps the terms of its source, listed in [DATA_LICENSES.md](DATA_LICENSES.md). Notices for other people's work are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

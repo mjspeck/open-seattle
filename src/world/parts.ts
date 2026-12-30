@@ -1,0 +1,6 @@
+import type { PartContext, WorldPart } from "./part.ts";
+
+export type PartLoader = (context: PartContext) => Promise<WorldPart>;
+
+/** Every part of the world. Adding one means one import and one entry here. */
+export const PARTS: PartLoader[] = [];

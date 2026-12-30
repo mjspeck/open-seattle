@@ -1,0 +1,56 @@
+# Puts the game on GitHub Pages after every push to main, once CI has passed. While Pages is off,
+# CI still runs and the deploy is skipped. To deploy by hand: Actions tab, "Run workflow".
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      pages: true
+
+  site:
+    name: Is Pages on?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      on: ${{ steps.ask.outputs.on }}
+    steps:
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Only "Not Found" means off. Any other failure must be seen.
+        run: |
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>&1); then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" <<< "$answer"; then
+            echo "GitHub Pages is off. Nothing to deploy."
+          else
+            echo "$answer"
+            exit 1
+          fi
+
+  deploy:
+    needs: [ci, site]
+    if: needs.site.outputs.on == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,12 @@
+{
+  "name": "Seattle",
+  "projection": "EPSG:32148",
+  "origin": {
+    "lat": 47.60825,
+    "lon": -122.3415,
+    "east": 386612,
+    "north": 68738
+  },
+  "limits": { "minX": -400, "maxX": 400, "minZ": -440, "maxZ": 440 },
+  "start": { "lat": 47.60885, "lon": -122.34045, "heading": 300 }
+}
