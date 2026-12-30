@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Vector3 } from "three";
+import { CITY } from "../src/city.ts";
+import { toLocal } from "../src/projection.ts";
 import { type BuildingRecord, buildBuildings } from "../src/world/buildings.ts";
 
 const baked: BuildingRecord[] = JSON.parse(
@@ -16,6 +18,43 @@ test("every baked building has a sensible height and no floating base", () => {
     assert.ok(b.base < b.ground, `${b.id}: base above the ground`);
     assert.ok(b.rings.every((ring) => ring.length >= 6));
     if (b.estimated !== undefined) assert.ok(b.estimated.length > 10);
+  }
+});
+
+/** Ids of the baked buildings that cover a spot. */
+function covering(x: number, z: number): number[] {
+  return baked.flatMap((b) => {
+    // Even-odd over every ring, so a spot in a courtyard counts as outside.
+    let inside = false;
+    for (const ring of b.rings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const j = (i + 2) % ring.length;
+        const ax = (ring[i] ?? 0) / 10;
+        const az = (ring[i + 1] ?? 0) / 10;
+        const bx = (ring[j] ?? 0) / 10;
+        const bz = (ring[j + 1] ?? 0) / 10;
+        if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) {
+          inside = !inside;
+        }
+      }
+    }
+    return inside ? [b.id] : [];
+  });
+}
+
+test("the start point is not inside a building", () => {
+  const { x, z } = toLocal(CITY.start.lat, CITY.start.lon);
+  assert.deepEqual(covering(x, z), []);
+});
+
+test("nothing stands between Pike Street and the market sign", () => {
+  // Along the sign's line of sight, past the roof it stands on.
+  for (const [x, z] of [
+    [81.3, -40.4],
+    [89, -44.3],
+    [99, -49.4],
+  ] as const) {
+    assert.deepEqual(covering(x, z), [], `${x}, ${z}`);
   }
 });
 

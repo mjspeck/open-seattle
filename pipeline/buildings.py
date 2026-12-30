@@ -33,6 +33,9 @@ MIN_ROOF_POINTS = 8
 MIN_ROOF_SHARE = 0.2
 ESTIMATED_HEIGHT = 4.0  # metres, a guess for one low storey
 SINK = 0.5  # metres the walls reach below the lowest ground
+# A narrow canopy at the foot of Pike Street, as local (x, z) metres. Its roof is open
+# underneath, and walls to the ground would hide the market sign, so it is left out.
+CANOPY = [(70.0, -36.2), (103.0, -57.0), (108.0, -53.0), (77.5, -33.9), (74.0, -35.0)]
 
 
 def roof_height(z: Floats, ground: Floats) -> tuple[float | None, str | None]:
@@ -172,9 +175,12 @@ def bake() -> list[dict]:
         heights = z[span][near][inside]
         return e[inside], n[inside], heights, heights - low[span][near][inside]
 
+    origin = CITY["origin"]
+    canopy = Polygon([(origin["east"] + x, origin["north"] - z) for x, z in CANOPY])
+
     buildings = []
     for feature in sorted(features, key=lambda f: f["properties"]["OUTLINE_ID"]):
-        geometry = shape(feature["geometry"])
+        geometry = shape(feature["geometry"]).difference(canopy)
         for outline in getattr(geometry, "geoms", [geometry]):
             outline = outline.simplify(0.2)
             e, n, heights, floor = roof_points(outline)
