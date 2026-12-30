@@ -221,6 +221,35 @@ test("a draped triangle faces up, whichever way its ring runs", () => {
   }
 });
 
+test("feet stand on the paving, but not in a hole in it", () => {
+  const square = (r: number): [number, number][] => [
+    [-r, -r],
+    [r, -r],
+    [r, r],
+    [-r, r],
+  ];
+  const part = buildStreets(
+    {
+      areas: {
+        road: [[square(20)]],
+        brick: [],
+        sidewalk: [[square(10), square(2)]],
+      },
+      curbs: [],
+      yellow: [],
+      white: [],
+      crosswalks: [],
+      stairs: [],
+    },
+    () => 10,
+  );
+  const at = (x: number) => part.surfaceAt?.(x, 0, 10.45);
+  assert.equal(at(5), 10.18);
+  assert.equal(at(0), 10.08);
+  assert.equal(at(15), 10.08);
+  assert.equal(at(25), null);
+});
+
 test("no surface in the baked map faces down", () => {
   const part = buildStreets(data, (x, z) => 20 - x / 20 + z / 100);
   part.object.traverse((child) => {

@@ -14,6 +14,8 @@ const JUMP = 6.1;
 const STEEP = 1.2;
 /** Bare ground this far below the sea is deep water. */
 const WADE = 0.3;
+/** A surface no higher than this over the ground is paving: the rules for bare ground still hold. */
+const PAVING = 0.2;
 
 export interface Land {
   groundAt(x: number, z: number): number;
@@ -85,11 +87,14 @@ export class Walker {
     const support = this.support(x, z, this.y);
     if (support > this.y + (this.grounded ? STEP : 0.05)) return null;
     const ground = land.groundAt(x, z);
-    if (support === ground) {
+    if (support - ground <= PAVING) {
       const run = Math.hypot(x - this.x, z - this.z);
-      if (this.grounded && ground - this.y > STEEP * run + 0.001) return null;
+      const from = land.groundAt(this.x, this.z);
+      // Measure the climb from the earth, or the lift of the paving would hide it.
+      const climb = ground - Math.max(from, this.y - PAVING);
+      if (this.grounded && climb > STEEP * run + 0.001) return null;
       const deep = land.seaLevel - WADE;
-      if (ground < deep && land.groundAt(this.x, this.z) >= deep) return null;
+      if (ground < deep && from >= deep) return null;
     }
     return { x, z };
   }

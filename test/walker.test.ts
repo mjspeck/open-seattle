@@ -78,6 +78,15 @@ test("does not climb a bank of earth or walk into deep water", () => {
   const shore = walker({ groundAt: (_x, z) => (z < -4 ? 0 : 2) });
   shore.update(3, NORTH);
   assert.ok(shore.z >= -4 && shore.y === 2, `${shore.z} ${shore.y}`);
+
+  // Paving laid over the same bank does not make it climbable.
+  const ground = (_x: number, z: number) => 10 + Math.max(-2 - z, 0) * 3;
+  const paved = walker({
+    groundAt: ground,
+    surfaceAt: (x, z) => ground(x, z) + 0.18,
+  });
+  paved.update(3, NORTH);
+  assert.ok(paved.z < -1 && paved.y < 10.8, `${paved.z} ${paved.y}`);
 });
 
 test("jumps about a metre and lands, and never sinks into a hill", () => {
