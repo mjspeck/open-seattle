@@ -228,6 +228,13 @@ def bake_surfaces() -> dict[str, Any]:
             walk_parts.append(strip.intersection(near))
         else:
             walk_parts.append(line.buffer(width / 2, cap_style="flat"))
+    # An estimate: the City draws no walk between the Hillclimb's two flights.
+    flights = {p["UNITID"]: g for g, p in fetch("stairs") if p["UNITID"] in HILLCLIMB}
+    walk_parts.append(
+        LineString(
+            [flights["STW-498"].coords[-1], flights["STW-500"].coords[0]]
+        ).buffer(HILLCLIMB_WIDTH / 2, cap_style="flat")
+    )
     walk = unary_union(walk_parts).difference(carriageway)
     curbs = carriageway.boundary.intersection(walk.buffer(0.15)).simplify(0.1)
 
