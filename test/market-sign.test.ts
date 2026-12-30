@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Box3, Mesh, Vector3 } from "three";
+import { CITY } from "../src/city.ts";
+import { gridCorrection, toLocal } from "../src/projection.ts";
 import {
   BOARD_LINE,
   clockAngles,
@@ -65,4 +67,20 @@ test("the clock shows Seattle time, summer and winter", () => {
   assert.ok(Math.abs(winter.minute - turn / 2) < 1e-9);
   const summer = clockAngles(new Date("2026-07-01T23:30:00Z"));
   assert.ok(Math.abs(summer.hour - (4.5 / 12) * turn) < 1e-9);
+});
+
+test("a visitor starts facing the sign", () => {
+  const { lat, lon, heading } = CITY.start;
+  const from = toLocal(lat, lon);
+  const grid = Math.atan2(SIGN.x - from.x, from.z - SIGN.z) * (180 / Math.PI);
+  const off = grid - gridCorrection(lon) - heading;
+  assert.ok(
+    Math.abs(
+      Math.atan2(
+        Math.sin(off * (Math.PI / 180)),
+        Math.cos(off * (Math.PI / 180)),
+      ),
+    ) <
+      5 * (Math.PI / 180),
+  );
 });
