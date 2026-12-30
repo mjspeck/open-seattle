@@ -275,3 +275,41 @@ test("the whole baked map builds, with no broken numbers", () => {
   assert.ok(triangles > 10_000, `only ${triangles} triangles`);
   console.log(`${Math.round(triangles)} triangles`);
 });
+
+test("kerb stones lie on the sidewalk, whichever way the curb was drawn", () => {
+  const sidewalk: [number, number][] = [
+    [0, 0],
+    [10, 0],
+    [10, 3],
+    [0, 3],
+  ];
+  const line: [number, number][] = [
+    [0, 0],
+    [10, 0],
+  ];
+  for (const curb of [line, [...line].reverse()]) {
+    const part = buildStreets(
+      {
+        areas: { road: [], brick: [], sidewalk: [[sidewalk]] },
+        curbs: [curb],
+        yellow: [],
+        white: [],
+        crosswalks: [],
+        stairs: [],
+      },
+      () => 0,
+    );
+    const depths: number[] = [];
+    part.object.traverse((child) => {
+      const { geometry, material } = child as import("three").Mesh;
+      const color = (
+        material as import("three").MeshLambertMaterial | undefined
+      )?.color;
+      if (color?.getHex() !== 0xc4c1b8) return;
+      const p = geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) depths.push(p.getZ(i));
+    });
+    assert.ok(depths.length > 0);
+    assert.ok(Math.min(...depths) > -1e-6 && Math.max(...depths) < 0.2 + 1e-6);
+  }
+});

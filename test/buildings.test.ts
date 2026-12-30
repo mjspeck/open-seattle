@@ -143,3 +143,62 @@ test("walls reach down when the game's ground is lower than the lidar's", () => 
   const { walls } = buildBuildings([square], (x) => (x > 10 ? 6 : 10));
   assert.ok(walls.every((w) => w.bottom === 5.5));
 });
+
+/** The square without its courtyard, as one of several blocks of the same outline. */
+const block = (east: number): BuildingRecord => ({
+  ...square,
+  rings: [
+    [0, 0, 200, 0, 200, 200, 0, 200].map((v, i) =>
+      i % 2 === 0 ? v + east * 10 : v,
+    ),
+  ],
+});
+
+test("blocks of one outline differ in colour, the same way on every visit", () => {
+  const blocks = Array.from({ length: 12 }, (_, i) => block(i * 40));
+  const colours = (): string[] =>
+    blocks.map((b) => {
+      const { geometry } = buildBuildings([b], () => 10);
+      return geometry.getAttribute("color").array.slice(0, 3).join();
+    });
+  const first = colours();
+  assert.ok(new Set(first).size > 3, first.join(" "));
+  assert.deepEqual(colours(), first);
+});
+
+test("on a slope, shop floors step down while window rows stay level", () => {
+  const groundAt = (x: number): number => 10 - x / 5;
+  const { geometry, walls } = buildBuildings([block(0)], groundAt);
+  assert.equal(walls.length, 4);
+  const position = geometry.getAttribute("position");
+  const facade = geometry.getAttribute("facade");
+  const floors = new Set<string>();
+  for (let i = 0; i < position.count; i++) {
+    const column = facade.getX(i);
+    if (column < 0) continue;
+    const y = position.getY(i);
+    const floor = y - facade.getY(i);
+    // A shop front is never under the ground at either end of its bay.
+    assert.ok(floor >= groundAt(position.getX(i)) - 1e-4, `${floor}`);
+    // Every wall counts its window rows from the same height.
+    assert.ok(Math.abs(y - facade.getW(i) - square.ground) < 1e-4);
+    floors.add(floor.toFixed(2));
+  }
+  assert.ok(floors.size > 3, "one floor for a wall that drops 4 m");
+});
+
+test("windows come in whole bays, and a narrow wall has none", () => {
+  // 20 m by 1.5 m.
+  const thin = { ...square, rings: [[0, 0, 200, 0, 200, 15, 0, 15]] };
+  const { geometry } = buildBuildings([thin], () => 10);
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const facade = geometry.getAttribute("facade");
+  for (let i = 0; i < position.count; i++) {
+    if (normal.getY(i) === 1) continue;
+    const column = facade.getX(i);
+    if (normal.getX(i) !== 0) assert.equal(column, -1, "windows on a sliver");
+    // Level ground: the wall is one quad, so its ends fall between bays.
+    else assert.ok(Number.isInteger(column) && column >= 0 && column <= 7);
+  }
+});
