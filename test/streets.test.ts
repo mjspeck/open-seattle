@@ -21,6 +21,25 @@ const survey = read("./fixtures/stair-ground.json") as Record<
   [number, number, number][]
 >;
 
+function readBakedGround() {
+  const bin = readFileSync(
+    new URL("../public/data/ground.bin", import.meta.url),
+  );
+  const meta = read("../public/data/ground.json") as GroundMeta;
+  return readGround(meta, new Uint8Array(bin).buffer);
+}
+
+/** Weights of a triangle's corners: the middle of each edge, then spots inside. */
+const SAMPLES = [
+  [1 / 2, 1 / 2, 0],
+  [0, 1 / 2, 1 / 2],
+  [1 / 2, 0, 1 / 2],
+  [1 / 3, 1 / 3, 1 / 3],
+  [2 / 3, 1 / 6, 1 / 6],
+  [1 / 6, 2 / 3, 1 / 6],
+  [1 / 6, 1 / 6, 2 / 3],
+] as const;
+
 /** Ground near one stair: the surveyed heights, straight between samples. */
 function groundFor(record: StairRecord): (x: number, z: number) => number {
   const samples = survey[record.id];
@@ -134,30 +153,14 @@ test("surfaces follow the ground in pieces no wider than a grid cell", () => {
 });
 
 test("no road or sidewalk in the baked map dips below the drawn ground", () => {
-  const bin = readFileSync(
-    new URL("../public/data/ground.bin", import.meta.url),
-  );
-  const { heightAt } = readGround(
-    read("../public/data/ground.json") as GroundMeta,
-    new Uint8Array(bin).buffer,
-  );
-  // Weights of the three corners: the middle of each edge, then spots inside.
-  const samples = [
-    [1 / 2, 1 / 2, 0],
-    [0, 1 / 2, 1 / 2],
-    [1 / 2, 0, 1 / 2],
-    [1 / 3, 1 / 3, 1 / 3],
-    [2 / 3, 1 / 6, 1 / 6],
-    [1 / 6, 2 / 3, 1 / 6],
-    [1 / 6, 1 / 6, 2 / 3],
-  ] as const;
+  const { heightAt } = readBakedGround();
   for (const [name, polygons] of Object.entries(data.areas)) {
     // No lift above the ground, so the offset that streets add cannot hide a dip.
     const p = drapePolygons(polygons, heightAt);
     assert.ok(p.length > 0, `no ${name} triangles`);
     let worst = { depth: 0, x: 0, z: 0 };
     for (let i = 0; i < p.length; i += 9) {
-      for (const [u, v, w] of samples) {
+      for (const [u, v, w] of SAMPLES) {
         const mix = (axis: number): number =>
           u * (p[i + axis] as number) +
           v * (p[i + 3 + axis] as number) +
@@ -173,6 +176,34 @@ test("no road or sidewalk in the baked map dips below the drawn ground", () => {
       `${name} is ${worst.depth} m under the ground at ${worst.x}, ${worst.z}`,
     );
   }
+});
+
+test("no paint in the baked map dips into the road", () => {
+  const { heightAt } = readBakedGround();
+  const part = buildStreets(data, heightAt);
+  let paint = 0;
+  part.object.traverse((child) => {
+    const { geometry, material } = child as import("three").Mesh;
+    // Paint is drawn over every other flat surface.
+    if (!geometry) return;
+    const flat = material as import("three").MeshLambertMaterial;
+    if (flat.polygonOffsetFactor !== -4) return;
+    paint++;
+    const p = geometry.getAttribute("position").array;
+    for (let i = 0; i < p.length; i += 9) {
+      for (const [u, v, w] of SAMPLES) {
+        const mix = (axis: number): number =>
+          u * (p[i + axis] as number) +
+          v * (p[i + 3 + axis] as number) +
+          w * (p[i + 6 + axis] as number);
+        // Paint lies 0.12 m up and the road 0.08 m. The two ground grids differ by
+        // up to 2 cm where they join, so allow that much.
+        const gap = mix(1) - heightAt(mix(0), mix(2));
+        assert.ok(gap > 0.1, `paint ${gap} m up at ${mix(0)}, ${mix(2)}`);
+      }
+    }
+  });
+  assert.equal(paint, 3, "yellow lines, white lines and crosswalks");
 });
 
 test("a draped triangle faces up, whichever way its ring runs", () => {
