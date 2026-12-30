@@ -33,7 +33,7 @@ export interface StreetData {
 
 /** Metres above the bare ground, so nothing flickers against it. */
 const ROAD = 0.08;
-const PAINT = 0.1;
+const PAINT = 0.12;
 const WALK = 0.18;
 
 type Vec = [number, number, number];
@@ -62,7 +62,8 @@ function mesh(
   }
   geometry.computeVertexNormals();
   const result = new Mesh(geometry, new MeshLambertMaterial(options));
-  result.castShadow = true;
+  // Surfaces lying on the ground cast nothing worth a second draw; stairs turn it on.
+  result.castShadow = false;
   result.receiveShadow = true;
   return result;
 }
@@ -251,7 +252,13 @@ export function buildStreets(
 
   const object = new Group();
   object.name = "streets";
+  const solid = [
+    mesh(steps, { color: 0xa39d92, side: DoubleSide }),
+    mesh(rails, { color: 0x2f3b36, side: DoubleSide }),
+  ];
+  for (const part of solid) part.castShadow = true;
   object.add(
+    ...solid,
     mesh(drapePolygons(areas.road, at(ROAD)), flat(0x4a4b4e, 1)),
     mesh(
       drapePolygons(areas.brick, at(ROAD)),
@@ -272,8 +279,6 @@ export function buildStreets(
       ),
       flat(0xe6e4dc, 4),
     ),
-    mesh(steps, { color: 0xa39d92, side: DoubleSide }),
-    mesh(rails, { color: 0x2f3b36, side: DoubleSide }),
   );
 
   return {

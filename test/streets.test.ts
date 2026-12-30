@@ -120,6 +120,11 @@ test("surfaces follow the ground in pieces no wider than a grid cell", () => {
     assert.ok(Math.max(ax, bx, cx) - Math.min(ax, bx, cx) <= CELL + 1e-9);
     assert.ok(Math.max(az, bz, cz) - Math.min(az, bz, cz) <= CELL + 1e-9);
     assert.ok((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0, "faces down");
+    // No triangle crosses the south-west to north-east diagonal of its cell.
+    const sums = [ax + az, bx + bz, cx + cz].map((v) => v / CELL);
+    assert.ok(
+      Math.max(...sums) <= Math.floor(Math.min(...sums) + 1e-9) + 1 + 1e-9,
+    );
   }
 });
 
