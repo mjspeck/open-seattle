@@ -1,16 +1,21 @@
 import {
+  BackSide,
   Color,
   DirectionalLight,
   Fog,
   HemisphereLight,
+  Mesh,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
+  ShaderMaterial,
+  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
 
 const HAZE = new Color(0xb9cfe0);
+const ZENITH = new Color(0x5b8fc4);
 /** Metres from the viewer to the edge of the box that gets sharp shadows. */
 const SHADOW_REACH = 150;
 const TOWARDS_SUN = new Vector3(-0.45, 0.72, 0.52).normalize();
@@ -23,6 +28,33 @@ export interface Stage {
   follow(spot: Vector3): void;
 }
 
+/** The sky: haze at the horizon, so the sea and the land fade into it, and blue above. */
+function skyDome(): Mesh {
+  const material = new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    uniforms: { haze: { value: HAZE }, zenith: { value: ZENITH } },
+    vertexShader: `
+      varying vec3 direction;
+      void main() {
+        direction = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 haze;
+      uniform vec3 zenith;
+      varying vec3 direction;
+      void main() {
+        float up = clamp(normalize(direction).y, 0.0, 1.0);
+        gl_FragColor = vec4(mix(haze, zenith, pow(up, 0.6)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const dome = new Mesh(new SphereGeometry(20000, 32, 16), material);
+  dome.renderOrder = -1;
+  return dome;
+}
+
 /** The renderer, the camera, one sun and one sky light. */
 export function createStage(parent: HTMLElement): Stage {
   const renderer = new WebGLRenderer({ antialias: true });
@@ -32,9 +64,10 @@ export function createStage(parent: HTMLElement): Stage {
   parent.append(renderer.domElement);
 
   const scene = new Scene();
-  scene.background = HAZE;
   scene.fog = new Fog(HAZE, 600, 6000);
-  const camera = new PerspectiveCamera(70, 1, 0.1, 20000);
+  const camera = new PerspectiveCamera(70, 1, 0.3, 40000);
+  const dome = skyDome();
+  scene.add(dome);
 
   const sky = new HemisphereLight(0xcfe3ff, 0x6b6253, 1.4);
   const sun = new DirectionalLight(0xfff1dc, 2.2);
@@ -52,6 +85,7 @@ export function createStage(parent: HTMLElement): Stage {
   const follow = (spot: Vector3): void => {
     sun.target.position.copy(spot);
     sun.position.copy(TOWARDS_SUN).multiplyScalar(500).add(spot);
+    dome.position.copy(spot);
   };
   follow(new Vector3());
 

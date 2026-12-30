@@ -1,28 +1,20 @@
-import { Mesh, MeshLambertMaterial, PlaneGeometry, Timer } from "three";
-import { CITY } from "./city.ts";
+import { Timer } from "three";
 import { createStage } from "./scene.ts";
+import { loadGround } from "./world/ground.ts";
 import type { PartContext } from "./world/part.ts";
 import { PARTS } from "./world/parts.ts";
 
 const stage = createStage(document.body);
 const { renderer, scene, camera } = stage;
 
-// A flat placeholder until the baked ground arrives.
-const { minX, maxX, minZ, maxZ } = CITY.limits;
-const ground = new Mesh(
-  new PlaneGeometry(maxX - minX, maxZ - minZ).rotateX(-Math.PI / 2),
-  new MeshLambertMaterial({ color: 0x8d9178 }),
-);
-ground.receiveShadow = true;
-scene.add(ground);
+const dataUrl = `${import.meta.env.BASE_URL}data/`;
+const ground = await loadGround(dataUrl);
+scene.add(ground.object);
 
-camera.position.set(250, 180, 350);
-camera.lookAt(0, 0, 0);
+camera.position.set(-500, 220, 300);
+camera.lookAt(0, 20, -20);
 
-const context: PartContext = {
-  dataUrl: `${import.meta.env.BASE_URL}data/`,
-  groundAt: () => 0,
-};
+const context: PartContext = { dataUrl, groundAt: ground.heightAt };
 const parts = await Promise.all(PARTS.map((load) => load(context)));
 for (const part of parts) scene.add(part.object);
 

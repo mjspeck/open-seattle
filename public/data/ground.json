@@ -1,0 +1,17 @@
+{
+  "seaLevel": 1.309,
+  "inner": {
+    "minX": -400,
+    "maxX": 400,
+    "minZ": -440,
+    "maxZ": 440,
+    "step": 2
+  },
+  "outer": {
+    "minX": -1200,
+    "maxX": 1200,
+    "minZ": -1200,
+    "maxZ": 1200,
+    "step": 8
+  }
+}
