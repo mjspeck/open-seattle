@@ -52,3 +52,32 @@ test("reads heights on the two triangles of a cell", () => {
   assert.equal(grid.at(1.5, 1.5), 4.25);
   assert.equal(grid.at(-5, 0), 0);
 });
+
+test("there is a way on foot from 1st Avenue down to the water", () => {
+  // A flood fill from the start over 2 m squares, never climbing bare ground steeper than 1.2.
+  const { inner, seaLevel } = ground;
+  const { minX, minZ, step } = inner.spec;
+  const { x, z } = toLocal(CITY.start.lat, CITY.start.lon);
+  const first = [Math.round((x - minX) / step), Math.round((z - minZ) / step)];
+  const seen = new Set([first.join()]);
+  const queue = [first];
+  let lowest = Number.POSITIVE_INFINITY;
+  for (const [col = 0, row = 0] of queue) {
+    const here = inner.point(col, row);
+    lowest = Math.min(lowest, here);
+    for (const [c, r] of [
+      [col + 1, row],
+      [col - 1, row],
+      [col, row + 1],
+      [col, row - 1],
+    ] as const) {
+      if (c < 0 || r < 0 || c >= inner.cols || r >= inner.rows) continue;
+      const there = inner.point(c, r);
+      if (seen.has(`${c},${r}`) || there < seaLevel) continue;
+      if (there - here > 1.2 * step) continue;
+      seen.add(`${c},${r}`);
+      queue.push([c, r]);
+    }
+  }
+  assert.ok(lowest < seaLevel + 3, `${lowest}`);
+});

@@ -11,7 +11,13 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from "three";
-import { drapePolygons, type Lift, type Rings, refine } from "./drape.ts";
+import {
+  coverage,
+  drapePolygons,
+  type Lift,
+  type Rings,
+  refine,
+} from "./drape.ts";
 import type { PartContext, WorldPart } from "./part.ts";
 import {
   along,
@@ -280,9 +286,19 @@ export function buildStreets(
     ),
   );
 
+  const onSidewalk = coverage(areas.sidewalk);
+  const onRoad = coverage([...areas.road, ...areas.brick]);
+
   return {
     object,
-    surfaceAt: (x, z, maxY) => stairsSurfaceAt(stairs, x, z, maxY),
+    surfaceAt(x, z, maxY) {
+      const step = stairsSurfaceAt(stairs, x, z, maxY);
+      // Feet stand on the paving as it is drawn, not on the ground under it.
+      const lift = onSidewalk(x, z) ? WALK : onRoad(x, z) ? ROAD : null;
+      if (lift === null) return step;
+      const paving = groundAt(x, z) + lift;
+      return paving <= maxY && (step === null || paving > step) ? paving : step;
+    },
   };
 }
 

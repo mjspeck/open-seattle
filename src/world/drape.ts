@@ -78,6 +78,43 @@ function cutTriangle(triangle: Corner[], lift: Lift, out: number[]): void {
 
 export type Lift = (x: number, z: number) => number;
 
+/** A test of whether a spot lies on any of the polygons, holes left out. */
+export function coverage(
+  polygons: readonly Rings[],
+): (x: number, z: number) => boolean {
+  // Each polygon's box, so that a step only walks the outlines near it.
+  const boxed = polygons.map((rings) => {
+    const xs = (rings[0] ?? []).map((p) => p[0]);
+    const zs = (rings[0] ?? []).map((p) => p[1]);
+    return {
+      rings,
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minZ: Math.min(...zs),
+      maxZ: Math.max(...zs),
+    };
+  });
+  return (x, z) =>
+    boxed.some(({ rings, minX, maxX, minZ, maxZ }) => {
+      if (x < minX || x > maxX || z < minZ || z > maxZ) return false;
+      // Even-odd: a line east from the spot crosses the outlines an odd number of times.
+      let inside = false;
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [ax, az] = ring[i] as Point;
+          const [bx, bz] = ring[j] as Point;
+          if (
+            az > z !== bz > z &&
+            x < ax + ((z - az) / (bz - az)) * (bx - ax)
+          ) {
+            inside = !inside;
+          }
+        }
+      }
+      return inside;
+    });
+}
+
 /** Triangle positions (x, y, z) that cover the polygons, with y from `lift`. */
 export function drapePolygons(
   polygons: readonly Rings[],
