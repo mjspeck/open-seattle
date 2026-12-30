@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Box3, Mesh, Vector3 } from "three";
-import { CITY } from "../src/city.ts";
-import { gridCorrection, toLocal } from "../src/projection.ts";
+import { Box3, Mesh, PerspectiveCamera, Vector3 } from "three";
+import { stanceFromHash } from "../src/movement/link.ts";
+import { EYE } from "../src/movement/walker.ts";
+import { type GroundMeta, readGround } from "../src/world/height-grid.ts";
 import {
   BOARD_LINE,
   clockAngles,
@@ -69,18 +71,30 @@ test("the clock shows Seattle time, summer and winter", () => {
   assert.ok(Math.abs(summer.hour - (4.5 / 12) * turn) < 1e-9);
 });
 
-test("a visitor starts facing the sign", () => {
-  const { lat, lon, heading } = CITY.start;
-  const from = toLocal(lat, lon);
-  const grid = Math.atan2(SIGN.x - from.x, from.z - SIGN.z) * (180 / Math.PI);
-  const off = grid - gridCorrection(lon) - heading;
-  assert.ok(
-    Math.abs(
-      Math.atan2(
-        Math.sin(off * (Math.PI / 180)),
-        Math.cos(off * (Math.PI / 180)),
-      ),
-    ) <
-      5 * (Math.PI / 180),
+test("the whole sign and clock are in the first view", async () => {
+  const meta: GroundMeta = JSON.parse(
+    readFileSync("public/data/ground.json", "utf8"),
   );
+  const file = readFileSync("public/data/ground.bin");
+  const groundAt = readGround(meta, new Uint8Array(file).buffer).heightAt;
+  const { object } = await loadMarketSign({ dataUrl: "data/", groundAt });
+  const sign = object.getObjectByName("public-market-center");
+  assert.ok(sign);
+
+  // The first frame on a 1280 by 720 window: level, at eye height.
+  const { x, z, yaw } = stanceFromHash("");
+  const camera = new PerspectiveCamera(70, 1280 / 720);
+  camera.position.set(x, groundAt(x, z) + EYE, z);
+  camera.rotation.set(0, -yaw, 0, "YXZ");
+  camera.updateMatrixWorld();
+  const bounds = new Box3().setFromObject(sign);
+  for (const cx of [bounds.min.x, bounds.max.x]) {
+    for (const cy of [bounds.min.y, bounds.max.y]) {
+      for (const cz of [bounds.min.z, bounds.max.z]) {
+        const seen = new Vector3(cx, cy, cz).project(camera);
+        assert.ok(Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.9);
+        assert.ok(seen.z < 1, "behind the viewer");
+      }
+    }
+  }
 });

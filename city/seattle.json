@@ -8,5 +8,5 @@
     "north": 68738
   },
   "limits": { "minX": -400, "maxX": 400, "minZ": -440, "maxZ": 440 },
-  "start": { "lat": 47.608718, "lon": -122.340617, "heading": 192 }
+  "start": { "lat": 47.608719, "lon": -122.340263, "heading": 238 }
 }

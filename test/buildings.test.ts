@@ -3,8 +3,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Vector3 } from "three";
 import { CITY } from "../src/city.ts";
+import { stanceFromHash } from "../src/movement/link.ts";
+import { Walker } from "../src/movement/walker.ts";
+import { Walls } from "../src/movement/walls.ts";
 import { toLocal } from "../src/projection.ts";
 import { type BuildingRecord, buildBuildings } from "../src/world/buildings.ts";
+import { type GroundMeta, readGround } from "../src/world/height-grid.ts";
+import { loadMarketSign, SIGN } from "../src/world/market-sign.ts";
+import { buildStreets } from "../src/world/streets.ts";
 
 const baked: BuildingRecord[] = JSON.parse(
   readFileSync("public/data/buildings.json", "utf8"),
@@ -20,6 +26,14 @@ test("every baked building has a sensible height and no floating base", () => {
     if (b.estimated !== undefined) assert.ok(b.estimated.length > 10);
   }
 });
+
+function readGroundHeights() {
+  const meta: GroundMeta = JSON.parse(
+    readFileSync("public/data/ground.json", "utf8"),
+  );
+  const file = readFileSync("public/data/ground.bin");
+  return readGround(meta, new Uint8Array(file).buffer).heightAt;
+}
 
 /** Ids of the baked buildings that cover a spot. */
 function covering(x: number, z: number): number[] {
@@ -47,15 +61,44 @@ test("the start point is not inside a building", () => {
   assert.deepEqual(covering(x, z), []);
 });
 
-test("nothing stands between Pike Street and the market sign", () => {
-  // Along the sign's line of sight, past the roof it stands on.
-  for (const [x, z] of [
-    [81.3, -40.4],
-    [89, -44.3],
-    [99, -49.4],
-  ] as const) {
+test("nothing stands between the start and the market sign", () => {
+  const from = toLocal(CITY.start.lat, CITY.start.lon);
+  const away = Math.hypot(from.x - SIGN.x, from.z - SIGN.z);
+  // The last 20 m are under the roof that the sign stands on.
+  for (let d = away; d >= 20; d--) {
+    const x = SIGN.x + ((from.x - SIGN.x) * d) / away;
+    const z = SIGN.z + ((from.z - SIGN.z) * d) / away;
     assert.deepEqual(covering(x, z), [], `${x}, ${z}`);
   }
+});
+
+test("holding forward at the start walks 25 m without meeting a wall", async () => {
+  const groundAt = readGroundHeights();
+  const streets = buildStreets(
+    JSON.parse(readFileSync("public/data/streets.json", "utf8")),
+    groundAt,
+  );
+  const sign = await loadMarketSign({ dataUrl: "data/", groundAt });
+  const walker = new Walker({
+    groundAt,
+    surfaceAt: (x, z, maxY) => streets.surfaceAt?.(x, z, maxY) ?? null,
+    walls: new Walls([
+      ...buildBuildings(baked, groundAt).walls,
+      ...(sign.walls ?? []),
+    ]),
+    seaLevel: 0,
+    limits: CITY.limits,
+  });
+  const { x, z, yaw } = stanceFromHash("");
+  assert.ok(walker.place(x, z));
+  // 13 s at 2 m/s.
+  walker.update(13, { right: 0, forward: 1, yaw, run: false, jump: false });
+  const dx = walker.x - x;
+  const dz = walker.z - z;
+  const ahead = dx * Math.sin(yaw) - dz * Math.cos(yaw);
+  const aside = dx * Math.cos(yaw) + dz * Math.sin(yaw);
+  assert.ok(ahead > 25, `${ahead}`);
+  assert.ok(Math.abs(aside) < 0.1, `pushed ${aside} m aside`);
 });
 
 // A 20 m square with a 4 m courtyard, wound as the pipeline winds it.
