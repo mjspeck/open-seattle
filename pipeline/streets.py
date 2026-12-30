@@ -1,7 +1,8 @@
 """Bake streets, sidewalks, crosswalks and stairs from City of Seattle layers.
 
-Writes flat plan shapes in the local frame to ``public/data/streets.json``; the browser drapes
-them on the ground. Also writes the USGS 3DEP heights under each stair for the tests.
+Writes flat plan shapes in the local frame to ``public/data/streets.json``; the browser
+drapes them on the ground. Also writes the USGS 3DEP heights under each stair, for
+the tests.
 
 Run: ``uv run python -m pipeline.streets`` (downloads into ``raw/streets/`` once).
 """
@@ -51,6 +52,14 @@ STAIR_WIDTH = 2.4
 HILLCLIMB_WIDTH = 4.0
 CROSSWALK_DEPTH = 3.0
 HILLCLIMB = {"STW-498", "STW-500"}
+# A straight flight rises at most this much per metre of plan length, about 35 degrees.
+STEEPEST_FLIGHT = 0.7
+# Records that the survey cannot support.
+LEFT_OUT = {
+    # Addressed at 919 Pine St but drawn by the Market; the ground between its two
+    # level ends stands 1.8 m high, so there is no flight to build.
+    "STW-565",
+}
 
 Feature = tuple[BaseGeometry, dict[str, Any]]
 
@@ -82,7 +91,9 @@ def fetch(name: str) -> list[Feature]:
         with urllib.request.urlopen(url, data=query.encode(), timeout=120) as response:
             body = response.read()
         answer = json.loads(body)
-        if "features" not in answer or answer.get("properties", {}).get("exceededTransferLimit"):
+        if "features" not in answer or answer.get("properties", {}).get(
+            "exceededTransferLimit"
+        ):
             raise RuntimeError(f"bad or partial answer for {name}: {body[:200]!r}")
         path.write_bytes(body)
 
@@ -93,7 +104,9 @@ def fetch(name: str) -> list[Feature]:
             moved: BaseGeometry = Point(to_local(geometry.x, geometry.y))
         else:
             parts = getattr(geometry, "geoms", [geometry])
-            lines = [LineString([to_local(*c[:2]) for c in part.coords]) for part in parts]
+            lines = [
+                LineString([to_local(*c[:2]) for c in part.coords]) for part in parts
+            ]
             moved = lines[0] if len(lines) == 1 else MultiLineString(lines)
         features.append((moved, feature["properties"]))
     return features
@@ -134,7 +147,9 @@ def polygons(geometry: BaseGeometry) -> list[list[list[list[float]]]]:
 
 
 def lines(geometry: BaseGeometry) -> list[list[list[float]]]:
-    return [points(line.coords) for line in pieces(geometry.intersection(CLIP), LineString)]
+    return [
+        points(line.coords) for line in pieces(geometry.intersection(CLIP), LineString)
+    ]
 
 
 def direction(line: BaseGeometry, at: Point) -> tuple[float, float]:
@@ -146,8 +161,10 @@ def direction(line: BaseGeometry, at: Point) -> tuple[float, float]:
     return ((b.x - a.x) / length, (b.y - a.y) / length)
 
 
-def crosswalk_bars(centre: Point, along: tuple[float, float], width: float, kind: str) -> list[Any]:
-    """Painted quads. ``along`` is the traffic direction; the crossing runs across it."""
+def crosswalk_bars(
+    centre: Point, along: tuple[float, float], width: float, kind: str
+) -> list[Any]:
+    """Painted quads. ``along`` is the traffic direction; the crossing is across it."""
     ax, az = along
     cx, cz = -az, ax
 
@@ -170,7 +187,9 @@ def crosswalk_bars(centre: Point, along: tuple[float, float], width: float, kind
 
 def bake_surfaces() -> dict[str, Any]:
     streets = [
-        (g, p) for g, p in fetch("streets") if p["STATUS"] != "OUTSVC" and g.distance(CLIP) < 20
+        (g, p)
+        for g, p in fetch("streets")
+        if p["STATUS"] != "OUTSVC" and g.distance(CLIP) < 20
     ]
     road_parts: list[BaseGeometry] = []
     brick_parts: list[BaseGeometry] = []
@@ -185,7 +204,9 @@ def bake_surfaces() -> dict[str, Any]:
     for line, props in streets:
         by_name.setdefault(props["ONSTREET"], []).append(line)
     merged = {
-        name: linemerge(MultiLineString([p for g in group for p in pieces(g, LineString)]))
+        name: linemerge(
+            MultiLineString([p for g in group for p in pieces(g, LineString)])
+        )
         for name, group in by_name.items()
     }
 
@@ -199,7 +220,8 @@ def bake_surfaces() -> dict[str, Any]:
         half = street_width(street_props) / 2
         gap = street.distance(middle) - half
         if -1 <= gap <= 8:
-            # The City line runs a few metres off the curb: keep its extent, start at the curb.
+            # The City line runs a few metres off the curb: keep its extent,
+            # but start the sidewalk at the curb.
             whole = merged[street_props["ONSTREET"]]
             strip = whole.buffer(half + width, quad_segs=4)
             near = line.buffer(max(gap, width - gap, 0) + 0.3, cap_style="flat")
@@ -246,11 +268,17 @@ def bake_surfaces() -> dict[str, Any]:
             for part in pieces(clear, LineString):
                 s = 0.0
                 while s + 3 <= part.length:
-                    white.append(LineString([part.interpolate(s), part.interpolate(s + 3)]))
+                    white.append(
+                        LineString([part.interpolate(s), part.interpolate(s + 3)])
+                    )
                     s += 9
 
     return {
-        "areas": {"road": polygons(road), "brick": polygons(brick), "sidewalk": polygons(walk)},
+        "areas": {
+            "road": polygons(road),
+            "brick": polygons(brick),
+            "sidewalk": polygons(walk),
+        },
         "curbs": lines(curbs),
         "yellow": [c for g in yellow for c in lines(g)],
         "white": [c for g in white for c in lines(g)],
@@ -264,9 +292,9 @@ def bake_stairs() -> list[dict[str, Any]]:
         # No step count means there is nothing to build steps from.
         if props["CURRENT_STATUS"] != "INSVC" or not props["NBR_STAIRRISER"]:
             continue
-        if not line.within(CLIP):
-            continue
         unit = props["UNITID"]
+        if unit in LEFT_OUT or not line.within(CLIP):
+            continue
         recorded = props["STAIRWAYWIDTH"]
         stairs.append(
             {
@@ -284,25 +312,60 @@ def bake_stairs() -> list[dict[str, Any]]:
     return sorted(stairs, key=lambda s: s["id"])
 
 
-def bake_stair_ground(stairs: list[dict[str, Any]]) -> dict[str, list[list[float]]]:
-    """USGS 3DEP heights (NAVD88, metres) about every metre along each stair: [x, z, y]."""
-    import rasterio
+def survey(dem: Any, path: list[list[float]]) -> list[list[float]]:
+    """USGS 3DEP heights (NAVD88, m) about every metre along a path: [x, z, y]."""
     from rasterio.warp import transform
+
+    line = LineString(path)
+    count = max(1, math.ceil(line.length))
+    local = [line.interpolate(i / count, normalized=True) for i in range(count + 1)]
+    xs, ys = transform(
+        "EPSG:32148",
+        dem.crs,
+        [EAST + p.x for p in local],
+        [NORTH - p.y for p in local],
+    )
+    return [
+        [round(p.x, 2), round(p.y, 2), round(float(h[0]), 2)]
+        for p, h in zip(local, dem.sample(zip(xs, ys, strict=True)), strict=True)
+    ]
+
+
+def lengthen(path: list[list[float]], heights: list[list[float]]) -> float:
+    """Metres to add at the bottom of a flight drawn too short for its climb.
+
+    The City draws a folded stair as its footprint, not as the walk up it. The simple
+    answer here is one straight flight that starts further out.
+    """
+    rise = abs(heights[-1][2] - heights[0][2])
+    extra = rise / STEEPEST_FLIGHT - LineString(path).length
+    if extra <= 0:
+        return 0.0
+    if heights[0][2] > heights[-1][2]:
+        path.reverse()
+    (ax, az), (bx, bz) = path[0], path[1]
+    size = math.hypot(bx - ax, bz - az)
+    path.insert(
+        0,
+        [
+            round(ax - (bx - ax) / size * extra, 2),
+            round(az - (bz - az) / size * extra, 2),
+        ],
+    )
+    del path[1]
+    return round(extra, 2)
+
+
+def fit_stairs(stairs: list[dict[str, Any]]) -> dict[str, list[list[float]]]:
+    """Lengthen stairs that need it, and return the ground under each one."""
+    import rasterio
 
     out: dict[str, list[list[float]]] = {}
     with rasterio.open(DEM_URL) as dem:
         for stair in stairs:
-            path = LineString(stair["path"])
-            count = max(1, math.ceil(path.length))
-            local = [path.interpolate(i / count, normalized=True) for i in range(count + 1)]
-            xs, ys = transform(
-                "EPSG:32148", dem.crs, [EAST + p.x for p in local], [NORTH - p.y for p in local]
-            )
-            heights = dem.sample(zip(xs, ys, strict=True))
-            out[stair["id"]] = [
-                [round(p.x, 2), round(p.y, 2), round(float(h[0]), 2)]
-                for p, h in zip(local, heights, strict=True)
-            ]
+            path = stair["path"]
+            stair["addedM"] = lengthen(path, survey(dem, path))
+            out[stair["id"]] = survey(dem, path)
     return out
 
 
@@ -314,8 +377,11 @@ def write(path: Path, data: Any) -> None:
 
 def main() -> None:
     stairs = bake_stairs()
-    write(ROOT / "public" / "data" / "streets.json", {**bake_surfaces(), "stairs": stairs})
-    write(ROOT / "test" / "fixtures" / "stair-ground.json", bake_stair_ground(stairs))
+    ground = fit_stairs(stairs)
+    write(
+        ROOT / "public" / "data" / "streets.json", {**bake_surfaces(), "stairs": stairs}
+    )
+    write(ROOT / "test" / "fixtures" / "stair-ground.json", ground)
 
 
 if __name__ == "__main__":
