@@ -1,16 +1,25 @@
+# Typecheck, lint and tests, plus Conventional Commits on pull requests. docs/PLAN.md says which jobs come later.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    # "edited" runs the title check again when the title changes.
     types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
+    name: TypeScript typecheck, lint and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -20,11 +29,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+        if: ${{ !cancelled() }}
       - run: npm test
+        if: ${{ !cancelled() }}
 
   commits:
+    name: Conventional Commits
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,12 +48,20 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      # Merge commits are left out by their parents, not by their wording, so no message can pose as one.
       - name: Check the commits
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: npx commitlint --from "$BASE" --to "$HEAD" --verbose
+        run: |
+          commits=$(git rev-list --reverse --no-merges "$BASE..$HEAD")
+          status=0
+          for commit in $commits; do
+            git log -1 --format=%B "$commit" | npx commitlint --verbose || status=1
+          done
+          exit "$status"
       - name: Check the title
+        if: ${{ !cancelled() }}
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$TITLE" | npx commitlint --verbose

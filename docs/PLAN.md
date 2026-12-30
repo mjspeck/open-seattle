@@ -178,6 +178,16 @@ A visitor who arrives outside the map must land at the nearest street or the nor
 4. **Streets and stairs.** Build streets, sidewalks and stairs from the City's lines. Correct them against the 2025 photo. *You see:* a walk down the stairs to Western Avenue without a gap.
 5. **One real place.** Model the Market sign and its corner from measurements and our own photos. *You see:* the first picture that anyone from Seattle recognises.
 
+## Checks and deploy
+
+Every pull request runs the TypeScript typecheck, lint and tests, and checks its commits and title. Open DC also checks Python, builds the page and deploys it. Each of those jobs arrives with the first thing it can check.
+
+| Job | Arrives with | What it does |
+|---|---|---|
+| Python lint and tests | [#2](https://github.com/mjspeck/open-seattle/issues/2), the first pipeline step | `ruff check` and `python -m unittest` |
+| Build and size check | [#2](https://github.com/mjspeck/open-seattle/issues/2), the first page | Build the page into `dist/`, and fail at 950 MB or more (GitHub Pages allows 1 GB) |
+| Deploy to GitHub Pages | [#15](https://github.com/mjspeck/open-seattle/issues/15) | A `pages.yml` that runs CI on `main`, then deploys the build. It does nothing until Matt turns Pages on |
+
 ## Still to confirm
 
 - Whether Sound Transit's "no changes" rule allows a converted timetable.
