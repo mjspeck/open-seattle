@@ -40,6 +40,10 @@ export function createInput(canvas: HTMLCanvasElement) {
 
   window.addEventListener("keydown", (event) => {
     if (!enabled || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Space on a focused button presses the button.
+    if (event.code === "Space" && event.target instanceof HTMLButtonElement) {
+      return;
+    }
     if (event.code === "Space" || event.code.startsWith("Arrow")) {
       event.preventDefault();
     }

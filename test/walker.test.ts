@@ -79,6 +79,28 @@ test("does not climb a bank of earth or walk into deep water", () => {
   shore.update(3, NORTH);
   assert.ok(shore.z >= -4 && shore.y === 2, `${shore.z} ${shore.y}`);
 
+  // Neither jumping nor creeping gets up it either.
+  for (const intent of [
+    { ...NORTH, jump: true },
+    { ...NORTH, run: false, forward: 0.02 },
+  ]) {
+    const one = walker({ groundAt: (_x, z) => 10 + Math.max(-2 - z, 0) * 3 });
+    one.place(0, -2);
+    for (let i = 0; i < 600; i++) one.update(1 / 60, intent);
+    assert.ok(one.z > -2.2, `${one.z}`);
+  }
+
+  // A link into the bay is refused, unless something is built there.
+  const bay = walker({ groundAt: (_x, z) => (z < -4 ? 0 : 2) });
+  assert.equal(bay.place(0, -10), false);
+  assert.deepEqual([bay.z, bay.y], [0, 2]);
+  const pier = walker({
+    groundAt: (_x, z) => (z < -4 ? 0 : 2),
+    surfaceAt: (_x, z, maxY) => (z < -4 && maxY >= 3 ? 3 : null),
+  });
+  assert.equal(pier.place(0, -10), true);
+  assert.equal(pier.y, 3);
+
   // Paving laid over the same bank does not make it climbable.
   const ground = (_x: number, z: number) => 10 + Math.max(-2 - z, 0) * 3;
   const paved = walker({

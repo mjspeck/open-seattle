@@ -55,14 +55,28 @@ export class Walker {
     return Math.hypot(this.vx, this.vz);
   }
 
-  /** Stands the walker at a spot, on the ground or on a surface within a step of it. */
-  place(x: number, z: number): void {
-    const { minX, maxX, minZ, maxZ } = this.land.limits;
-    this.x = Math.min(Math.max(x, minX), maxX);
-    this.z = Math.min(Math.max(z, minZ), maxZ);
-    this.y = this.support(this.x, this.z, this.land.groundAt(this.x, this.z));
+  /**
+   * Stands the walker at a spot, on the ground or on a surface within a step of it, or on a deck
+   * over deep water. Returns false, and stays put, where there is only deep water.
+   */
+  place(x: number, z: number): boolean {
+    const { land } = this;
+    const { minX, maxX, minZ, maxZ } = land.limits;
+    const toX = Math.min(Math.max(x, minX), maxX);
+    const toZ = Math.min(Math.max(z, minZ), maxZ);
+    let y = this.support(toX, toZ, land.groundAt(toX, toZ));
+    const deep = land.seaLevel - WADE;
+    if (y < deep) {
+      const deck = land.surfaceAt(toX, toZ, Number.POSITIVE_INFINITY);
+      if (deck === null || deck < deep) return false;
+      y = deck;
+    }
+    this.x = toX;
+    this.y = y;
+    this.z = toZ;
     this.vx = this.vy = this.vz = 0;
     this.grounded = true;
+    return true;
   }
 
   private support(x: number, z: number, y: number): number {
@@ -90,9 +104,11 @@ export class Walker {
     if (support - ground <= PAVING) {
       const run = Math.hypot(x - this.x, z - this.z);
       const from = land.groundAt(this.x, this.z);
-      // Measure the climb from the earth, or the lift of the paving would hide it.
-      const climb = ground - Math.max(from, this.y - PAVING);
-      if (this.grounded && climb > STEEP * run + 0.001) return null;
+      // Measure the climb from the earth, or the lift of the paving would hide it. In the air too,
+      // or jump after jump would carry the walker up a bank.
+      const climb =
+        ground - (this.grounded ? Math.max(from, this.y - PAVING) : from);
+      if (climb > STEEP * run + 1e-9) return null;
       const deep = land.seaLevel - WADE;
       if (ground < deep && from >= deep) return null;
     }

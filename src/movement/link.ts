@@ -5,6 +5,8 @@ import { formatAt, parseAt } from "../geo.ts";
 import { gridCorrection, toLatLon, toLocal } from "../projection.ts";
 
 const RAD = Math.PI / 180;
+/** Metres a link may land outside the map: its six decimals round a spot on the edge. */
+const ROUNDING = 0.1;
 
 export interface Stance {
   x: number;
@@ -27,10 +29,10 @@ export function stanceFromHash(hash: string): Stance {
     const there = stance(view.lat, view.lon, view.heading);
     const { minX, maxX, minZ, maxZ } = CITY.limits;
     if (
-      there.x >= minX &&
-      there.x <= maxX &&
-      there.z >= minZ &&
-      there.z <= maxZ
+      there.x >= minX - ROUNDING &&
+      there.x <= maxX + ROUNDING &&
+      there.z >= minZ - ROUNDING &&
+      there.z <= maxZ + ROUNDING
     ) {
       return there;
     }

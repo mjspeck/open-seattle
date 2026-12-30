@@ -399,6 +399,17 @@ export async function loadMarketSign(context: PartContext): Promise<WorldPart> {
       top: ground + 3,
     };
   });
+  // The board is above head height, but the camera behind the walker must not end up inside it.
+  const left = board.localToWorld(v(-BOARD.width / 2, 0, -0.1));
+  const right = board.localToWorld(v(BOARD.width / 2, 0, -0.1));
+  walls.push({
+    x1: left.x,
+    z1: left.z,
+    x2: right.x,
+    z2: right.z,
+    bottom: ground + BOARD.bottom,
+    top: ground + BOARD.top,
+  });
 
   const object = new Group();
   object.name = "market-sign";

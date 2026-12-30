@@ -22,3 +22,16 @@ test("a link outside the map, or a bad one, opens at the start", () => {
   assert.deepEqual(stanceFromHash("#at=38.8977,-77.0365,90"), start);
   assert.equal(parseAt(hashFromStance(start))?.heading, CITY.start.heading);
 });
+
+test("a link to the edge of the map stays there", () => {
+  const { minX, maxX, minZ, maxZ } = CITY.limits;
+  for (const [x, z] of [
+    [minX, 0],
+    [maxX, 0],
+    [0, minZ],
+    [0, maxZ],
+  ] as const) {
+    const back = stanceFromHash(hashFromStance({ x, z, yaw: 2 }));
+    assert.ok(Math.hypot(back.x - x, back.z - z) < 1, `${x},${z}`);
+  }
+});

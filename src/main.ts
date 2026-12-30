@@ -48,15 +48,31 @@ const figure = createFigure();
 scene.add(figure);
 
 function arrive(hash: string): void {
-  const there = stanceFromHash(hash);
-  walker.place(there.x, there.z);
+  let there = stanceFromHash(hash);
+  if (!walker.place(there.x, there.z)) {
+    there = stanceFromHash("");
+    walker.place(there.x, there.z);
+  }
   yaw = there.yaw;
   pitch = 0;
 }
 arrive(location.hash);
+// Only the reader changes the hash this way: replaceState does not fire it.
 window.addEventListener("hashchange", () => {
-  if (location.hash !== linked) arrive(location.hash);
+  arrive(location.hash);
+  linked = "";
 });
+
+/** Keeps the address bar pointing here, without adding to the history. */
+function publish(): void {
+  const hash = hashFromStance({ x: walker.x, z: walker.z, yaw });
+  if (hash !== linked) {
+    linked = hash;
+    history.replaceState(null, "", hash);
+  }
+}
+// Going to the address bar takes the focus, so the link there is fresh when it is copied.
+window.addEventListener("blur", publish);
 
 const input = createInput(renderer.domElement);
 createScreen({
@@ -85,15 +101,10 @@ renderer.setAnimationLoop((time) => {
   stage.follow(figure.position);
   for (const part of parts) part.update?.(seconds);
 
-  // Keep the address bar pointing here, without adding to the history.
   sinceLink += seconds;
   if (sinceLink > 0.5) {
     sinceLink = 0;
-    const hash = hashFromStance({ x: walker.x, z: walker.z, yaw });
-    if (hash !== linked) {
-      linked = hash;
-      history.replaceState(null, "", hash);
-    }
+    publish();
   }
   renderer.render(scene, camera);
 });
