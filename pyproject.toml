@@ -1,0 +1,19 @@
+[project]
+name = "open-seattle-pipeline"
+version = "0.0.0"
+description = "Turns public data into the files that the game reads"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,9 +1,14 @@
-# Typecheck, lint and tests, plus Conventional Commits on pull requests. docs/PLAN.md says which jobs come later.
+# Typecheck, lint, tests, Python checks and a build, plus Conventional Commits. Runs on every pull request;
+# pages.yml runs it again on main before it deploys.
 name: CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      pages:
+        description: Keep the build as the GitHub Pages artifact of this run
+        type: boolean
+        default: false
   pull_request:
     # "edited" runs the title check again when the title changes.
     types: [opened, edited, reopened, synchronize]
@@ -32,6 +37,36 @@ jobs:
         if: ${{ !cancelled() }}
       - run: npm test
         if: ${{ !cancelled() }}
+
+  python:
+    name: Python lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github .
+      - run: uv run python -m unittest discover -s pipeline -t .
+        if: ${{ !cancelled() }}
+
+  build:
+    name: Build and size check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      # Fails at 950 MB (GitHub Pages allows 1 GB).
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        if: inputs.pages
+        with:
+          path: dist
 
   commits:
     name: Conventional Commits
