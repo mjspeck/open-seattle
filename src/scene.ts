@@ -65,7 +65,7 @@ export function createStage(parent: HTMLElement): Stage {
 
   const scene = new Scene();
   scene.fog = new Fog(HAZE, 600, 6000);
-  const camera = new PerspectiveCamera(70, 1, 0.3, 40000);
+  const camera = new PerspectiveCamera(70, 1, 0.15, 40000);
   const dome = skyDome();
   scene.add(dome);
 

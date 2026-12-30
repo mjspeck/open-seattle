@@ -2,7 +2,7 @@
 
 Open Seattle will be a 3D Seattle that you can walk around in, in a web browser. We build it from public data, and it is open to everyone.
 
-**Status: just started.** The page shows the ground around Pike Place Market and the bay beside it.
+**Status: just started.** You can walk, run and jump on the ground around Pike Place Market, and share a link to where you stand.
 
 ## How to help
 
