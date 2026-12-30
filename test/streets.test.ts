@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { BufferGeometry, Float32BufferAttribute } from "three";
 import { CELL, drapePolygons } from "../src/world/drape.ts";
 import {
   along,
@@ -119,8 +120,38 @@ test("surfaces follow the ground in pieces no wider than a grid cell", () => {
     assert.ok(Math.abs(ay - lift(ax, az)) < 1e-9);
     assert.ok(Math.max(ax, bx, cx) - Math.min(ax, bx, cx) <= CELL + 1e-9);
     assert.ok(Math.max(az, bz, cz) - Math.min(az, bz, cz) <= CELL + 1e-9);
-    assert.ok((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0, "faces down");
+    assert.ok(
+      (bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0,
+      "must face up",
+    );
   }
+});
+
+test("a draped triangle faces up, whichever way its ring runs", () => {
+  const corners: [number, number][] = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ];
+  for (const ring of [corners, [...corners].reverse()]) {
+    const geometry = new BufferGeometry();
+    const positions = drapePolygons([[ring]], () => 0);
+    geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    assert.equal(geometry.getAttribute("normal").getY(0), 1);
+  }
+});
+
+test("no surface in the baked map faces down", () => {
+  const part = buildStreets(data, (x, z) => 20 - x / 20 + z / 100);
+  part.object.traverse((child) => {
+    const geometry = (child as import("three").Mesh).geometry;
+    if (!geometry) return;
+    const normals = geometry.getAttribute("normal");
+    for (let i = 0; i < normals.count; i++) {
+      assert.ok(normals.getY(i) > -0.5, `vertex ${i} faces down`);
+    }
+  });
 });
 
 test("the whole baked map builds, with no broken numbers", () => {
