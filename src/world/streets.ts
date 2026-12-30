@@ -101,28 +101,27 @@ function brickTexture(): DataTexture {
   return texture;
 }
 
-/** Painted lines as ribbons on the road. */
+/** Painted lines as ribbons, cut like the road so they stay on top of it. */
 function ribbons(lines: Point[][], width: number, lift: Lift): number[] {
-  const out: number[] = [];
+  const quads: Rings[] = [];
   for (const line of lines) {
-    const points = refine(line);
-    for (let i = 1; i < points.length; i++) {
-      const [ax, az] = points[i - 1] as Point;
-      const [bx, bz] = points[i] as Point;
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1] as Point;
+      const [bx, bz] = line[i] as Point;
       const length = Math.hypot(bx - ax, bz - az) || 1;
       const sx = (-(bz - az) / length) * (width / 2);
       const sz = ((bx - ax) / length) * (width / 2);
-      const at = (x: number, z: number): Vec => [x, lift(x, z), z];
-      quad(
-        out,
-        at(ax - sx, az - sz),
-        at(ax + sx, az + sz),
-        at(bx + sx, bz + sz),
-        at(bx - sx, bz - sz),
-      );
+      quads.push([
+        [
+          [ax - sx, az - sz],
+          [ax + sx, az + sz],
+          [bx + sx, bz + sz],
+          [bx - sx, bz - sz],
+        ],
+      ]);
     }
   }
-  return out;
+  return drapePolygons(quads, lift);
 }
 
 /** The upright faces between road and sidewalk. */
