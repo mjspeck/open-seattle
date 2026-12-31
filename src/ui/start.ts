@@ -11,8 +11,10 @@ const CARD = `
     <dt>Space</dt><dd>jump</dd>
     <dt>Mouse</dt><dd>look (click to hold the pointer, Esc to let go)</dd>
     <dt>V</dt><dd>first or third person</dd>
+    <dt>F or Drone</dt><dd>take off and land</dd>
+    <dt>In the drone</dt><dd>W A S D fly level, Space or E up, Q or X down, Shift much faster</dd>
     <dt>R</dt><dd>back to the start</dd>
-    <dt>Touch</dt><dd>left thumb walks, drag elsewhere to look</dd>
+    <dt>Touch</dt><dd>left thumb moves, drag elsewhere to look, Up and Down buttons in the drone</dd>
   </dl>
   <p>The address bar holds a link to where you stand.</p>
   <button type="button">Start walking</button>
@@ -23,7 +25,8 @@ const CARD = `
 export function createScreen(options: {
   onOpen(open: boolean): void;
   onTap(code: string): void;
-}): void {
+  onHold(code: string, down: boolean): void;
+}): { setFlying(flying: boolean): void } {
   const screen = document.createElement("div");
   screen.id = "start";
   screen.innerHTML = `<div role="dialog" aria-label="Open Seattle">${CARD}</div>`;
@@ -34,7 +37,7 @@ export function createScreen(options: {
     buttons.hidden = open;
     options.onOpen(open);
   };
-  const button = (label: string, act: () => void): void => {
+  const button = (label: string, act: () => void): HTMLButtonElement => {
     const element = document.createElement("button");
     element.type = "button";
     element.textContent = label;
@@ -43,12 +46,34 @@ export function createScreen(options: {
       act();
     });
     buttons.append(element);
+    return element;
   };
-  button("Jump", () => options.onTap("Space"));
-  button("View", () => options.onTap("KeyV"));
+  /** A button that acts for as long as it is held. */
+  const holding = (label: string, code: string): HTMLButtonElement => {
+    const element = button(label, () => {});
+    element.className = "hold";
+    element.addEventListener("pointerdown", () => options.onHold(code, true));
+    for (const end of ["pointerup", "pointercancel", "pointerleave"]) {
+      element.addEventListener(end, () => options.onHold(code, false));
+    }
+    return element;
+  };
+  const onFoot = [
+    button("Jump", () => options.onTap("Space")),
+    button("View", () => options.onTap("KeyV")),
+  ];
+  const inAir = [holding("Up", "KeyE"), holding("Down", "KeyQ")];
+  const drone = button("Drone", () => options.onTap("KeyF"));
   button("Help", () => show(true));
+  const setFlying = (flying: boolean): void => {
+    for (const element of onFoot) element.hidden = flying;
+    for (const element of inAir) element.hidden = !flying;
+    drone.textContent = flying ? "Land" : "Drone";
+  };
+  setFlying(false);
 
   screen.querySelector("button")?.addEventListener("click", () => show(false));
   document.body.append(screen, buttons);
   show(true);
+  return { setFlying };
 }

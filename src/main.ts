@@ -1,10 +1,12 @@
-import { Timer } from "three";
+import { Timer, Vector3 } from "three";
 import { CITY } from "./city.ts";
+import { Drone } from "./movement/drone.ts";
 import { createFigure } from "./movement/figure.ts";
 import { createInput } from "./movement/input.ts";
+import { landWalker } from "./movement/landing.ts";
 import { hashFromStance, stanceFromHash } from "./movement/link.ts";
 import { aim } from "./movement/view.ts";
-import { Walker } from "./movement/walker.ts";
+import { EYE, type Land, Walker } from "./movement/walker.ts";
 import { Walls } from "./movement/walls.ts";
 import { createStage } from "./scene.ts";
 import { createScreen } from "./ui/start.ts";
@@ -24,7 +26,7 @@ const parts = await Promise.all(PARTS.map((load) => load(context)));
 for (const part of parts) scene.add(part.object);
 
 const walls = new Walls(parts.flatMap((part) => part.walls ?? []));
-const walker = new Walker({
+const land: Land = {
   groundAt: ground.heightAt,
   surfaceAt(x, z, maxY) {
     let highest: number | null = null;
@@ -39,23 +41,50 @@ const walker = new Walker({
   walls,
   seaLevel: ground.seaLevel,
   limits: CITY.limits,
+};
+const walker = new Walker(land);
+const drone = new Drone(land);
+
+/** As far as anyone on foot can tilt their head, in radians. */
+const NECK = 1.45;
+/** How far from the drone, level with the ground, the sharp shadows may be centred. */
+const SHADOW_LEAD = 150;
+
+const input = createInput(renderer.domElement);
+const screen = createScreen({
+  onOpen: (open) => input.setEnabled(!open),
+  onTap: (code) => input.tap(code),
+  onHold: (code, down) => input.hold(code, down),
 });
 
 let yaw = 0;
 let pitch = 0;
+let flying = false;
 let first = true;
 let linked = "";
 const figure = createFigure(walker);
 scene.add(figure.object);
+const shadowSpot = new Vector3();
+
+function setFlying(value: boolean): void {
+  flying = value;
+  screen.setFlying(value);
+  // From high up, a farther near plane keeps the paving from flickering through the ground.
+  camera.near = value ? 0.5 : 0.15;
+  camera.updateProjectionMatrix();
+}
 
 function arrive(hash: string): void {
   let there = stanceFromHash(hash);
-  if (!walker.place(there.x, there.z)) {
+  // A drone may hang over the bay, where nobody can stand.
+  if (!walker.place(there.x, there.z) && !there.drone) {
     there = stanceFromHash("");
     walker.place(there.x, there.z);
   }
   yaw = there.yaw;
-  pitch = 0;
+  pitch = there.drone?.pitch ?? 0;
+  if (there.drone) drone.start(there.x, there.drone.height, there.z);
+  setFlying(there.drone !== undefined);
 }
 arrive(location.hash);
 // Only the reader changes the hash this way: replaceState does not fire it.
@@ -66,7 +95,11 @@ window.addEventListener("hashchange", () => {
 
 /** Keeps the address bar pointing here, without adding to the history. */
 function publish(): void {
-  const hash = hashFromStance({ x: walker.x, z: walker.z, yaw });
+  const hash = hashFromStance(
+    flying
+      ? { x: drone.x, z: drone.z, yaw, drone: { height: drone.y, pitch } }
+      : { x: walker.x, z: walker.z, yaw },
+  );
   if (hash !== linked) {
     linked = hash;
     history.replaceState(null, "", hash);
@@ -75,11 +108,27 @@ function publish(): void {
 // Going to the address bar takes the focus, so the link there is fresh when it is copied.
 window.addEventListener("blur", publish);
 
-const input = createInput(renderer.domElement);
-createScreen({
-  onOpen: (open) => input.setEnabled(!open),
-  onTap: (code) => input.tap(code),
-});
+function takeOffOrLand(): void {
+  if (flying) {
+    landWalker(walker, walls, drone, stanceFromHash(""));
+    pitch = Math.min(Math.max(pitch, -0.4), 0.3);
+  } else {
+    drone.start(walker.x, walker.y + EYE, walker.z, 5);
+  }
+  setFlying(!flying);
+}
+
+/** Flies the camera, and centres the shadows on the ground in view. */
+function fly(): void {
+  camera.position.set(drone.x, drone.y, drone.z);
+  camera.rotation.set(pitch, -yaw, 0, "YXZ");
+  const height = drone.y - ground.heightAt(drone.x, drone.z);
+  const lead =
+    pitch < 0 ? Math.min(height / Math.tan(-pitch), SHADOW_LEAD) : SHADOW_LEAD;
+  const x = drone.x + Math.sin(yaw) * lead;
+  const z = drone.z - Math.cos(yaw) * lead;
+  stage.follow(shadowSpot.set(x, ground.heightAt(x, z), z));
+}
 
 const timer = new Timer();
 let sinceLink = 0;
@@ -89,16 +138,28 @@ renderer.setAnimationLoop((time) => {
   const seconds = Math.min(timer.getDelta(), 0.1);
 
   const controls = input.read();
-  yaw += controls.turn;
-  pitch = Math.min(Math.max(pitch - controls.pitch, -1.45), 1.45);
-  if (controls.toggleView) first = !first;
+  if (controls.toggleDrone) takeOffOrLand();
   if (controls.restart) arrive("");
-  walker.update(seconds, { ...controls, yaw });
+  yaw += controls.turn;
+  const limit = flying ? Math.PI / 2 : NECK;
+  pitch = Math.min(Math.max(pitch - controls.pitch, -limit), limit);
+  if (controls.toggleView && !flying) first = !first;
 
-  figure.object.visible = !first;
-  figure.update(seconds, yaw);
-  aim({ camera, walker, walls, groundAt: ground.heightAt }, yaw, pitch, first);
-  stage.follow(figure.object.position);
+  figure.object.visible = !flying && !first;
+  if (flying) {
+    drone.update(seconds, { ...controls, yaw });
+    fly();
+  } else {
+    walker.update(seconds, { ...controls, yaw });
+    figure.update(seconds, yaw);
+    aim(
+      { camera, walker, walls, groundAt: ground.heightAt },
+      yaw,
+      pitch,
+      first,
+    );
+    stage.follow(figure.object.position);
+  }
   for (const part of parts) part.update?.(seconds);
 
   sinceLink += seconds;

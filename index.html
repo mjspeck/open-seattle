@@ -36,6 +36,13 @@
         font: inherit;
         touch-action: manipulation;
       }
+      nav button.hold {
+        -webkit-touch-callout: none;
+        touch-action: none;
+      }
+      nav button[hidden] {
+        display: none;
+      }
       #start {
         position: fixed;
         inset: 0;
