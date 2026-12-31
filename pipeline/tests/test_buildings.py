@@ -1,10 +1,11 @@
+import json
 import unittest
 
 import numpy as np
 from shapely.geometry import Polygon, box
 
-from pipeline.buildings import fill_holes, rings, roof_height, wall_base
-from pipeline.city import CITY
+from pipeline.buildings import ADDED, fill_holes, rings, roof_height, wall_base
+from pipeline.city import CITY, ROOT
 from pipeline.roof_levels import split
 
 
@@ -28,6 +29,26 @@ class GroundTest(unittest.TestCase):
     def test_holes_fill_from_their_neighbours(self):
         grid = np.array([[1.0, np.nan, np.nan, 4.0]])
         np.testing.assert_allclose(fill_holes(grid), [[1.0, 1.0, 4.0, 4.0]])
+
+
+class AddedTest(unittest.TestCase):
+    def test_added_buildings_stay_off_pike_place_and_post_alley(self):
+        streets = json.loads((ROOT / "public" / "data" / "streets.json").read_text())
+        paved = [
+            Polygon(rings[0], rings[1:])
+            for name in ("road", "brick")
+            for rings in streets["areas"][name]
+        ]
+        for name, points in ADDED:
+            footprint = Polygon(points)
+            over = sum(footprint.intersection(area).area for area in paved)
+            self.assertLess(over, 0.1, name)
+
+    def test_the_triangle_building_is_baked_at_its_two_roof_levels(self):
+        baked = json.loads((ROOT / "public" / "data" / "buildings.json").read_text())
+        tops = {b["id"]: b["top"] for b in baked["buildings"]}
+        for (name, _), roof in zip(ADDED, (44.8, 41.8), strict=True):
+            self.assertAlmostEqual(tops[name], roof, delta=0.4)
 
 
 class RingTest(unittest.TestCase):
