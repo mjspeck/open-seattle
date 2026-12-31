@@ -102,7 +102,12 @@ function leadsHome(
       [0, 1],
       [0, -1],
     ] as const) {
-      const to = stride(walker, walls, node, (i + di) * GRID, (j + dj) * GRID);
+      const x = (i + di) * GRID;
+      const z = (j + dj) * GRID;
+      // Most neighbours have been seen on this level, so spare them the walk.
+      const flatKey = keyOf(x, node.y, z);
+      if (seen.has(flatKey) || shut.has(flatKey)) continue;
+      const to = stride(walker, walls, node, x, z);
       if (!to) continue;
       const key = keyOf(to.x, to.y, to.z);
       if (seen.has(key) || shut.has(key)) continue;
