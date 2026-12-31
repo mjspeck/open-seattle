@@ -162,13 +162,19 @@ Start with the blocks between Pike Street, Virginia Street, 1st Avenue and Weste
 
 ## Travel between cities
 
-Every link to a spot uses latitude, longitude and compass direction from day one:
+Open Seattle follows the [Open City Travel guidelines](https://github.com/mjspeck/open-city-travel/blob/main/TRAVEL.md).
+
+Every link to a spot uses latitude, longitude and compass direction:
 
 `#at=47.6097,-122.3425,90`
 
-This matches the proposal in [Open Charlottesville issue 24](https://github.com/qfennessy/opencharlottesville/issues/24). Latitude and longitude come first, in degrees. The heading is in degrees, with 0 north and 90 east. More fields may follow after `&`, such as `&from=charlottesville`. `src/geo.ts` reads and writes this form today.
+Latitude and longitude come first, in degrees. The heading is in degrees, with 0 north and 90 east, and may be left out for north. More fields may follow after `&`, such as `&from=charlottesville`. `src/geo.ts` reads and writes this form.
 
-A visitor who arrives outside the map must land at the nearest street or the normal start. That proposal is still open, so follow it for changes.
+**Arriving.** A spot where nobody can stand, such as inside a building or in the bay, puts the visitor nearby on a safe spot, facing the heading. A spot outside the map opens the normal start and says so. If `from` names a city on our list, the start screen and the Travel panel link back to it. We record nothing about where visitors come from.
+
+**Leaving.** Seattle has no airport or station on its map yet, so the Travel button opens a menu of flights. There are no trains. Each city's link goes to its airport if it has one, or else to any arrival place.
+
+**The list.** `city/cities.json` is our own copy of the list, built into the page, so the page loads nothing from other sites. `npm run cities` refreshes it. It keeps the old copy if it does not know the list's version, and leaves out a city whose site does not answer.
 
 ## First steps
 
