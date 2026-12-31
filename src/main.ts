@@ -1,16 +1,17 @@
 import { Timer, Vector3 } from "three";
 import { CITY } from "./city.ts";
-import { goHere } from "./map/go.ts";
+import { arriveOnFoot, goHere } from "./map/go.ts";
 import { createMap } from "./map/map.ts";
 import { Drone } from "./movement/drone.ts";
 import { createFigure } from "./movement/figure.ts";
 import { createInput } from "./movement/input.ts";
 import { landWalker } from "./movement/landing.ts";
-import { hashFromStance, stanceFromHash } from "./movement/link.ts";
+import { hashFromStance, outsideMap, stanceFromHash } from "./movement/link.ts";
 import { aim } from "./movement/view.ts";
 import { EYE, type Land, Walker } from "./movement/walker.ts";
 import { Walls } from "./movement/walls.ts";
 import { createStage, HAZE } from "./scene.ts";
+import { destinations, wayBack } from "./travel.ts";
 import { createScreen } from "./ui/start.ts";
 import { loadGround } from "./world/ground.ts";
 import type { PartContext } from "./world/part.ts";
@@ -66,7 +67,11 @@ const map = await createMap({
   },
 });
 input.touchThrough(map.corner);
+const cities = destinations();
 const screen = createScreen({
+  cities,
+  // Read once, before the address bar is rewritten without it.
+  back: wayBack(location.hash, cities),
   onOpen: (open) => {
     input.setEnabled(!open);
     map.setHidden(open);
@@ -94,20 +99,19 @@ function setFlying(value: boolean): void {
 }
 
 function arrive(hash: string): void {
-  let there = stanceFromHash(hash);
-  // On the highest surface there, so that a link written on a deck or a stair comes back to it.
-  // A drone may hang over the bay, where nobody can stand.
-  if (
-    !walker.place(there.x, there.z, Number.POSITIVE_INFINITY) &&
-    !there.drone
-  ) {
-    there = stanceFromHash("");
-    walker.place(there.x, there.z);
+  const there = stanceFromHash(hash);
+  if (there.drone) {
+    // A drone may hang over the bay or a roof, where nobody can stand.
+    drone.start(there.x, there.drone.height, there.z);
+  } else {
+    arriveOnFoot(walker, walls, map.buildings, there.x, there.z);
   }
   yaw = there.yaw;
   pitch = there.drone?.pitch ?? 0;
-  if (there.drone) drone.start(there.x, there.drone.height, there.z);
   setFlying(there.drone !== undefined);
+  if (outsideMap(hash)) {
+    screen.say("That spot is off this map, so you are at the start.");
+  }
 }
 arrive(location.hash);
 // Only the reader changes the hash this way: replaceState does not fire it.

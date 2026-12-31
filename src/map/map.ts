@@ -59,6 +59,7 @@ export async function createMap(options: {
       return full.isOpen;
     },
     open: full.open,
+    buildings,
     corner: corner.element,
     setHidden(value: boolean): void {
       hidden = value;

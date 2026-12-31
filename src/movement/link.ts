@@ -24,18 +24,28 @@ function stance(lat: number, lon: number, heading: number): Stance {
   };
 }
 
+function onMap({ x, z }: Stance): boolean {
+  const { minX, maxX, minZ, maxZ } = CITY.limits;
+  return (
+    x >= minX - ROUNDING &&
+    x <= maxX + ROUNDING &&
+    z >= minZ - ROUNDING &&
+    z <= maxZ + ROUNDING
+  );
+}
+
+/** Whether a link names a spot, but one that is not on this map. */
+export function outsideMap(hash: string): boolean {
+  const view = parseAt(hash);
+  return view !== null && !onMap(stance(view.lat, view.lon, view.heading));
+}
+
 /** The place a link points to. A bad link, or one outside the map, gives the start. */
 export function stanceFromHash(hash: string): Stance {
   const view = parseAt(hash);
   if (view) {
     const there = stance(view.lat, view.lon, view.heading);
-    const { minX, maxX, minZ, maxZ } = CITY.limits;
-    if (
-      there.x >= minX - ROUNDING &&
-      there.x <= maxX + ROUNDING &&
-      there.z >= minZ - ROUNDING &&
-      there.z <= maxZ + ROUNDING
-    ) {
+    if (onMap(there)) {
       if (view.drone) {
         const { height, tilt } = view.drone;
         return { ...there, drone: { height, pitch: tilt * RAD } };

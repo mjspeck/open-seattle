@@ -2,7 +2,7 @@
 import { CLEARANCE, type Drone } from "../movement/drone.ts";
 import { landWalker } from "../movement/landing.ts";
 import { stanceFromHash } from "../movement/link.ts";
-import { STEP, type Walker } from "../movement/walker.ts";
+import { HEIGHT, RADIUS, STEP, type Walker } from "../movement/walker.ts";
 import type { Walls } from "../movement/walls.ts";
 import { type Footprint, roofAt } from "./features.ts";
 
@@ -53,6 +53,31 @@ export function goOnFoot(
       dry(walker, spot.x, spot.z) &&
       roofAt(buildings, spot.x, spot.z) <= spot.y + STEP,
   );
+}
+
+/**
+ * Stands the walker where a link points: on the spot itself if one can walk home from there, else
+ * where Go here would put them.
+ */
+export function arriveOnFoot(
+  walker: Walker,
+  walls: Walls,
+  buildings: readonly Footprint[],
+  x: number,
+  z: number,
+): void {
+  if (dry(walker, x, z) && walker.place(x, z, Number.POSITIVE_INFINITY)) {
+    // A link's rounding may leave a spot a hair inside the wall its writer leaned on.
+    const clear = walls.push(x, z, RADIUS, walker.y + STEP, walker.y + HEIGHT);
+    landWalker(
+      walker,
+      walls,
+      { x: clear.x, y: Number.POSITIVE_INFINITY, z: clear.z },
+      stanceFromHash(""),
+    );
+    if (Math.hypot(walker.x - x, walker.z - z) <= RADIUS) return;
+  }
+  goOnFoot(walker, walls, buildings, x, z);
 }
 
 /** Where to go from a choice on the map. */

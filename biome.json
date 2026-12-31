@@ -1,5 +1,13 @@
 {
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!**/*.md", "!public/data", "!test/fixtures"] },
+  "files": {
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!public/data",
+      "!city/cities.json",
+      "!test/fixtures"
+    ]
+  },
   "formatter": { "indentStyle": "space" }
 }

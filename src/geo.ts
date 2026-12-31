@@ -16,7 +16,7 @@ export interface View {
 }
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?)`;
-const AT = new RegExp(`^#at=${NUMBER},${NUMBER},${NUMBER}(?:&.*)?$`);
+const AT = new RegExp(`^#at=${NUMBER},${NUMBER}(?:,${NUMBER})?(?:&.*)?$`);
 const DRONE = new RegExp(`&drone=${NUMBER},${NUMBER}(?:&|$)`);
 
 function wrapHeading(degrees: number): number {
@@ -24,15 +24,16 @@ function wrapHeading(degrees: number): number {
 }
 
 /**
- * Reads a link such as `#at=47.6097,-122.3425,90`. Other fields may follow after `&`, such as
- * `drone=120,-90` for the drone's height and tilt. Returns null for bad input.
+ * Reads a link such as `#at=47.6097,-122.3425,90`. Without a heading it faces north. Other fields
+ * may follow after `&`, such as `drone=120,-90` for the drone's height and tilt. Returns null for bad
+ * input.
  */
 export function parseAt(hash: string): View | null {
   const match = AT.exec(hash);
   if (!match) return null;
   const lat = Number(match[1]);
   const lon = Number(match[2]);
-  const heading = Number(match[3]);
+  const heading = Number(match[3] ?? 0);
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || !Number.isFinite(heading)) {
     return null;
   }

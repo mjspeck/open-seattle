@@ -8,7 +8,7 @@ import {
   roofAt,
   waterPolygons,
 } from "../src/map/features.ts";
-import { goInDrone, goOnFoot } from "../src/map/go.ts";
+import { arriveOnFoot, goInDrone, goOnFoot } from "../src/map/go.ts";
 import { streetName } from "../src/map/names.ts";
 import {
   clampView,
@@ -294,4 +294,64 @@ test("every baked street has a name people would say", () => {
       0,
     );
   assert.ok(length > 700, `${length}`);
+});
+
+test("a link to where nobody can stand arrives on a safe spot nearby", () => {
+  const walker = new Walker(land);
+  // The middle of the biggest roof on the map, and a spot far out in the bay.
+  const size = ({ bounds: b }: (typeof buildings)[number]): number =>
+    (b.maxX - b.minX) * (b.maxZ - b.minZ);
+  const inside = buildings
+    .flatMap((building) => {
+      const { minX, maxX, minZ, maxZ } = building.bounds;
+      const x = (minX + maxX) / 2;
+      const z = (minZ + maxZ) / 2;
+      const walkable =
+        x > limits.minX &&
+        x < limits.maxX &&
+        z > limits.minZ &&
+        z < limits.maxZ;
+      return walkable && covers(building, x, z) ? [{ x, z, building }] : [];
+    })
+    .sort((a, b) => size(b.building) - size(a.building))[0];
+  assert.ok(inside);
+  for (const { x, z } of [inside, { x: limits.minX, z: 0 }]) {
+    arriveOnFoot(walker, walls, buildings, x, z);
+    assert.ok(Math.hypot(walker.x - x, walker.z - z) > 1, `${x},${z}`);
+    assert.ok(walker.y >= seaLevel);
+    assert.ok(roofAt(buildings, walker.x, walker.z) <= walker.y + STEP);
+  }
+});
+
+test("a link copied from the game comes back to the same spot", () => {
+  const walker = new Walker(land);
+  const start = stanceFromHash("");
+  walker.place(start.x, start.z);
+  // A fixed wander from the start, which leans on walls and passes under roofs.
+  let seed = 1;
+  const random = (): number => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const spots: { x: number; z: number }[] = [];
+  for (let leg = 0; leg < 300; leg++) {
+    const yaw = random() * Math.PI * 2;
+    for (let tick = 0; tick < 40; tick++) {
+      walker.update(0.05, {
+        right: 0,
+        forward: 1,
+        yaw,
+        run: true,
+        jump: false,
+      });
+    }
+    if (walker.y >= seaLevel) spots.push({ x: walker.x, z: walker.z });
+  }
+  const back = new Walker(land);
+  const moved = spots.filter((spot) => {
+    const there = stanceFromHash(hashFromStance({ ...spot, yaw: 0 }));
+    arriveOnFoot(back, walls, buildings, there.x, there.z);
+    return Math.hypot(back.x - spot.x, back.z - spot.z) > 0.5;
+  });
+  assert.deepEqual(moved, []);
 });

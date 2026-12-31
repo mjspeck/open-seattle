@@ -10,6 +10,12 @@ test("reads latitude, longitude and heading", () => {
   });
 });
 
+test("a link without a heading faces north", () => {
+  for (const rest of ["", "&from=charlottesville", "&drone=120,-90"]) {
+    assert.equal(parseAt(`#at=47.6097,-122.3425${rest}`)?.heading, 0, rest);
+  }
+});
+
 test("ignores fields that other cities add", () => {
   assert.equal(
     parseAt("#at=47.6097,-122.3425,90&from=charlottesville")?.heading,
@@ -38,7 +44,7 @@ test("gives null for bad input", () => {
     "",
     "#",
     "#at=",
-    "#at=47.6,-122.3",
+    "#at=47.6",
     "#at=47.6,-122.3,",
     "#at=47.6,-122.3,90,5",
     "#at=47.6,-122.3,east",
