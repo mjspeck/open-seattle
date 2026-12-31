@@ -30,6 +30,8 @@ export interface Stair {
   tread: number;
   /** Height of each step's top, from the bottom step up. */
   heights: number[];
+  /** The box that holds every step. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
 export function pathLength(path: readonly Point[]): number {
@@ -108,7 +110,16 @@ export function layStair(
     for (const g of ground) if (g.s > from && g.s < to) y = Math.max(y, g.y);
     return y;
   });
-  return { record, path, length, tread, heights };
+  const xs = path.map(([x]) => x);
+  const zs = path.map(([, z]) => z);
+  const half = record.width / 2;
+  const bounds = {
+    minX: Math.min(...xs) - half,
+    maxX: Math.max(...xs) + half,
+    minZ: Math.min(...zs) - half,
+    maxZ: Math.max(...zs) + half,
+  };
+  return { record, path, length, tread, heights, bounds };
 }
 
 /** Height of the step under a spot, or null when the spot is off the stair. */
@@ -117,7 +128,9 @@ export function stairHeightAt(
   x: number,
   z: number,
 ): number | null {
-  const { path, record, heights, tread, length } = stair;
+  const { path, record, heights, tread, length, bounds } = stair;
+  const { minX, maxX, minZ, maxZ } = bounds;
+  if (x < minX || x > maxX || z < minZ || z > maxZ) return null;
   let best = record.width / 2;
   let found: number | null = null;
   let start = 0;

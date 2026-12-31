@@ -78,16 +78,34 @@ function cutTriangle(triangle: Corner[], lift: Lift, out: number[]): void {
 
 export type Lift = (x: number, z: number) => number;
 
+/** Metres of one band of the index that `coverage` looks edges up in. */
+const BAND = 4;
+
 /** A test of whether a spot lies on any of the polygons, holes left out. */
 export function coverage(
   polygons: readonly Rings[],
 ): (x: number, z: number) => boolean {
-  // Each polygon's box, so that a step only walks the outlines near it.
+  // Each polygon's box, and its edges filed by the bands of z they cross: the roads are a few very
+  // long outlines, and a step or a search for somewhere to stand asks many thousands of times.
   const boxed = polygons.map((rings) => {
     const xs = (rings[0] ?? []).map((p) => p[0]);
     const zs = (rings[0] ?? []).map((p) => p[1]);
+    // Four numbers to an edge: ax, az, bx, bz.
+    const bands = new Map<number, number[]>();
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i] as Point;
+        const b = ring[j] as Point;
+        const last = Math.floor(Math.max(a[1], b[1]) / BAND);
+        for (let n = Math.floor(Math.min(a[1], b[1]) / BAND); n <= last; n++) {
+          const band = bands.get(n);
+          if (band) band.push(a[0], a[1], b[0], b[1]);
+          else bands.set(n, [a[0], a[1], b[0], b[1]]);
+        }
+      }
+    }
     return {
-      rings,
+      bands,
       minX: Math.min(...xs),
       maxX: Math.max(...xs),
       minZ: Math.min(...zs),
@@ -95,21 +113,19 @@ export function coverage(
     };
   });
   return (x, z) =>
-    boxed.some(({ rings, minX, maxX, minZ, maxZ }) => {
+    boxed.some(({ bands, minX, maxX, minZ, maxZ }) => {
       if (x < minX || x > maxX || z < minZ || z > maxZ) return false;
       // Even-odd: a line east from the spot crosses the outlines an odd number of times.
       let inside = false;
-      for (const ring of rings) {
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-          const [ax, az] = ring[i] as Point;
-          const [bx, bz] = ring[j] as Point;
-          if (
-            az > z !== bz > z &&
-            x < ax + ((z - az) / (bz - az)) * (bx - ax)
-          ) {
-            inside = !inside;
-          }
-        }
+      const edges = bands.get(Math.floor(z / BAND));
+      if (!edges) return false;
+      for (let i = 0; i < edges.length; i += 4) {
+        const az = edges[i + 1] as number;
+        const bz = edges[i + 3] as number;
+        if (az > z === bz > z) continue;
+        const ax = edges[i] as number;
+        const bx = edges[i + 2] as number;
+        if (x < ax + ((z - az) / (bz - az)) * (bx - ax)) inside = !inside;
       }
       return inside;
     });

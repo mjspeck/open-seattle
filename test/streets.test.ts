@@ -243,6 +243,7 @@ test("feet stand on the paving, but not in a hole in it", () => {
       white: [],
       crosswalks: [],
       stairs: [],
+      names: [],
     },
     () => 10,
   );
@@ -299,6 +300,7 @@ test("kerb stones lie on the sidewalk, whichever way the curb was drawn", () => 
         white: [],
         crosswalks: [],
         stairs: [],
+        names: [],
       },
       () => 0,
     );
