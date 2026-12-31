@@ -61,6 +61,18 @@ LEFT_OUT = {
     "STW-565",
 }
 
+# Lower Post Alley's open ramp, beside Pike Street from 1st Avenue down to the Market
+# Theater. It is placed by two numbers: metres along the City's Pike Street centreline
+# from 1st Avenue, and metres south of it. ALLEY_AXIS is that line's two ends.
+ALLEY_AXIS = ((114.6, -60.2), (79.7, -39.5))
+ALLEY_TOP = 13.0  # the lidar ground starts to fall here
+ALLEY_END = 50.0  # well inside the building the alley runs under
+# Estimates. The lidar shows the floor from about 0.5 m south of the centreline, but the
+# 2 m ground grid slopes down as far as about 2.7 m, so the wall stands there instead.
+ALLEY_WALL = 2.4
+ALLEY_DECK = -0.9  # the upper pavement starts here and ends at the wall
+ALLEY_FAR = 9.7  # under the buildings on the south side
+
 Feature = tuple[BaseGeometry, dict[str, Any]]
 
 
@@ -185,6 +197,39 @@ def crosswalk_bars(
     return [quad(start + i * 1.2, 0, 0.6, CROSSWALK_DEPTH) for i in range(count)]
 
 
+def alley_spot(along: float, south: float) -> tuple[float, float]:
+    """A spot by the alley, from metres along its axis and metres south of it."""
+    (ax, az), (bx, bz) = ALLEY_AXIS
+    length = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / length, (bz - az) / length
+    return ax + ux * along + uz * south, az + uz * along - ux * south
+
+
+def alley_opening() -> Polygon:
+    """Where no street may be painted: the ramp and the pavement built over its edge."""
+    return Polygon(
+        [
+            alley_spot(ALLEY_TOP, ALLEY_DECK),
+            alley_spot(ALLEY_END, ALLEY_DECK),
+            alley_spot(ALLEY_END, ALLEY_FAR),
+            alley_spot(ALLEY_TOP, ALLEY_FAR),
+        ]
+    )
+
+
+def bake_alley() -> dict[str, list[list[float]]]:
+    """The ramp's floor, its retaining wall and the north edge of the pavement above."""
+    ends = (ALLEY_TOP, ALLEY_END)
+    return {
+        "floor": points(
+            [alley_spot(t, ALLEY_WALL) for t in ends]
+            + [alley_spot(t, ALLEY_FAR) for t in reversed(ends)]
+        ),
+        "wall": points(alley_spot(t, ALLEY_WALL) for t in ends),
+        "deck": points(alley_spot(t, ALLEY_DECK) for t in ends),
+    }
+
+
 def bake_surfaces() -> dict[str, Any]:
     streets = [
         (g, p)
@@ -280,16 +325,27 @@ def bake_surfaces() -> dict[str, Any]:
                     )
                     s += 9
 
+    opening = alley_opening()
     return {
         "areas": {
-            "road": polygons(road),
-            "brick": polygons(brick),
-            "sidewalk": polygons(walk),
+            "road": polygons(road.difference(opening)),
+            "brick": polygons(brick.difference(opening)),
+            "sidewalk": polygons(walk.difference(opening)),
         },
-        "curbs": lines(curbs),
+        # Cut one at a time: cutting them all at once would also break every other curb.
+        "curbs": [
+            cut
+            for curb in map(LineString, lines(curbs))
+            for cut in (
+                lines(curb.difference(opening))
+                if curb.intersects(opening)
+                else [points(curb.coords)]
+            )
+        ],
         "yellow": [c for g in yellow for c in lines(g)],
         "white": [c for g in white for c in lines(g)],
         "crosswalks": [q for q in crosswalks if Polygon(q).within(CLIP)],
+        "alley": bake_alley(),
     }
 
 

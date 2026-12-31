@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BufferGeometry, Float32BufferAttribute } from "three";
+import { CITY } from "../src/city.ts";
+import { Walker } from "../src/movement/walker.ts";
+import { Walls } from "../src/movement/walls.ts";
 import { CELL, drapePolygons } from "../src/world/drape.ts";
 import { type GroundMeta, readGround } from "../src/world/height-grid.ts";
 import {
@@ -311,5 +314,58 @@ test("kerb stones lie on the sidewalk, whichever way the curb was drawn", () => 
     });
     assert.ok(depths.length > 0);
     assert.ok(Math.min(...depths) > -1e-6 && Math.max(...depths) < 0.2 + 1e-6);
+  }
+});
+
+test("Lower Post Alley: no one falls in from Pike Street, and the ramp goes both ways", () => {
+  const { heightAt, seaLevel } = readBakedGround();
+  const part = buildStreets(data, heightAt);
+  const { alley } = data;
+  assert.ok(alley && part.surfaceAt && part.walls);
+  const walker = new Walker({
+    groundAt: heightAt,
+    surfaceAt: part.surfaceAt,
+    walls: new Walls(part.walls),
+    seaLevel,
+    limits: CITY.limits,
+  });
+  const [[ax, az], [bx, bz]] = alley.wall;
+  const length = Math.hypot(bx - ax, bz - az);
+  const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+  /** `out` is metres from the wall into the alley; the pavement is negative. */
+  const spot = (s: number, out: number) =>
+    [ax + ux * s + uz * out, az + uz * s - ux * out] as const;
+  const outOf = () => (walker.x - ax) * uz - (walker.z - az) * ux;
+  const down = Math.atan2(ux, -uz);
+  const walk = (yaw: number, seconds: number, jump = false) => {
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      const intent = { right: 0, forward: 1, yaw, run: true, jump };
+      walker.update(1 / 30, intent);
+    }
+  };
+
+  // From the pavement, straight at the drop and then slantwise, running and jumping.
+  for (let s = 4; s < 30; s += 2.5) {
+    for (const jump of [false, true]) {
+      for (const turn of [Math.PI / 2, Math.PI / 4]) {
+        assert.ok(walker.place(...spot(s, -4.5)));
+        const street = walker.y;
+        walk(down - turn, 1, jump);
+        assert.ok(outOf() < 0, `fell in at ${s} m, jump ${jump}`);
+        assert.ok(walker.y > street - 0.5);
+      }
+    }
+  }
+
+  // In from 1st Avenue, down the ramp, along the foot of the wall, and back.
+  for (const out of [0.4, 2.2]) {
+    assert.ok(walker.place(...spot(-3, out)));
+    const top = walker.y;
+    walk(down, 6);
+    const reached = (walker.x - ax) * ux + (walker.z - az) * uz;
+    assert.ok(reached > 30, `stuck ${reached} m down, ${out} m out`);
+    assert.ok(top - walker.y > 3, `only ${top - walker.y} m down`);
+    walk(down + Math.PI, 8);
+    assert.ok(Math.abs(walker.y - top) < 0.4, "could not walk back up");
   }
 });
