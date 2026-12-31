@@ -5,6 +5,8 @@ import {
   DataTexture,
   DoubleSide,
   Group,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshLambertMaterial,
   type MeshLambertMaterialParameters,
@@ -42,6 +44,14 @@ const ROAD = 0.08;
 const PAINT = 0.12;
 const WALK = 0.18;
 
+/**
+ * Radians from the game's x axis to Pike Place, read from the baked brick outline. The paving
+ * patterns lie along it, as the downtown streets nearly do.
+ */
+export const BEARING = 0.75;
+/** Metres of pale kerb stone along the road's edge. An estimate. */
+const CURB = 0.2;
+
 type Vec = [number, number, number];
 
 function quad(out: number[], a: Vec, b: Vec, c: Vec, d: Vec): void {
@@ -61,8 +71,10 @@ function mesh(
   if (uvScale) {
     const uv = new Float32Array((positions.length / 3) * 2);
     for (let i = 0; i < uv.length / 2; i++) {
-      uv[i * 2] = (positions[i * 3] as number) / uvScale;
-      uv[i * 2 + 1] = (positions[i * 3 + 2] as number) / uvScale;
+      const x = positions[i * 3] as number;
+      const z = positions[i * 3 + 2] as number;
+      uv[i * 2] = (x * Math.cos(BEARING) + z * Math.sin(BEARING)) / uvScale;
+      uv[i * 2 + 1] = (z * Math.cos(BEARING) - x * Math.sin(BEARING)) / uvScale;
     }
     geometry.setAttribute("uv", new BufferAttribute(uv, 2));
   }
@@ -84,27 +96,84 @@ function flat(color: number, order: number): MeshLambertMaterialParameters {
   };
 }
 
-/** A running-bond brick pattern, four courses of two bricks. */
-function brickTexture(): DataTexture {
-  const size = 64;
+/** A number from 0 to 1 that depends only on the two given. */
+function scatter(a: number, b: number): number {
+  let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 0xffffffff;
+}
+
+/** A repeating colour texture that fades to its average in the distance, without shimmer. */
+function pattern(
+  size: number,
+  colour: (x: number, y: number) => Vec,
+): DataTexture {
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const course = Math.floor(y / 16);
-      const shifted = (x + (course % 2) * 16) % size;
-      const mortar = y % 16 < 2 || shifted % 32 < 2;
-      const shade = ((course * 3 + Math.floor(shifted / 32) * 5) % 4) * 9;
-      const rgb = mortar ? [150, 140, 128] : [142 + shade, 72 + shade / 2, 56];
-      data.set([...rgb, 255], (y * size + x) * 4);
+      data.set([...colour(x, y), 255], (y * size + x) * 4);
     }
   }
   const texture = new DataTexture(data, size, size);
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = RepeatWrapping;
+  // A DataTexture takes the nearest pixel unless told otherwise, which sparkles.
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 4;
+  texture.anisotropy = 16;
   texture.needsUpdate = true;
   return texture;
+}
+
+const tint = ([r, g, b]: Vec, by: number): Vec => [r + by, g + by, b + by];
+
+/** Metres of street that one repeat of each pattern covers. */
+const BRICK_TILE = 3.2;
+export const WALK_TILE = 6;
+const ROAD_TILE = 4;
+
+/**
+ * Pavers of 0.1 by 0.2 m in running bond, long side across the street. The size is that of a
+ * common street paver and the muted colours are matched to photos by eye; neither is measured.
+ */
+function brickTexture(): DataTexture {
+  const pavers: Vec[] = [
+    [130, 94, 83],
+    [123, 90, 82],
+    [137, 101, 89],
+    [120, 93, 87],
+    [132, 102, 91],
+  ];
+  return pattern(512, (x, y) => {
+    const course = Math.floor(x / 16);
+    const shifted = (y + (course % 2) * 16) % 512;
+    const grain = (scatter(x, y) - 0.5) * 12;
+    if (x % 16 === 0 || shifted % 32 === 0) return tint([104, 94, 86], grain);
+    const n = scatter(course, Math.floor(shifted / 32));
+    return tint(pavers[Math.floor(n * 4.999)] as Vec, grain);
+  });
+}
+
+export const WALK_COLOUR: Vec = [168, 164, 155];
+
+/** Concrete in slabs 1.5 m square with scored joints. The slab size is an estimate. */
+export function walkTexture(): DataTexture {
+  return pattern(512, (x, y) => {
+    const grain = (scatter(x, y) - 0.5) * 14;
+    const patch = (scatter(x >> 4, y >> 4) - 0.5) * 6;
+    const slab = (scatter(x >> 7, y >> 7) - 0.5) * 10;
+    const joint = x % 128 < 2 || y % 128 < 2 ? -42 : 0;
+    return tint(WALK_COLOUR, grain + patch + slab + joint);
+  });
+}
+
+function roadTexture(): DataTexture {
+  return pattern(256, (x, y) => {
+    const grain = (scatter(x, y) - 0.5) * 22;
+    const patch = (scatter(x >> 5, y >> 5) - 0.5) * 6;
+    return tint([76, 77, 80], grain + patch);
+  });
 }
 
 /** Painted lines as ribbons, cut like the road so they stay on top of it. */
@@ -150,6 +219,48 @@ function curbFaces(lines: Point[][], groundAt: Lift): number[] {
     }
   }
   return out;
+}
+
+/**
+ * The kerb stones: each curb line moved a little onto its sidewalk. The side is asked every few
+ * metres, since a long segment can run past the end of its sidewalk; with none, there is no stone.
+ */
+function curbTops(
+  lines: Point[][],
+  onSidewalk: (x: number, z: number) => boolean,
+): Point[][] {
+  const stones: Point[][] = [];
+  for (const line of lines) {
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1] as Point;
+      const [bx, bz] = line[i] as Point;
+      const length = Math.hypot(bx - ax, bz - az) || 1;
+      const sx = (-(bz - az) / length) * (CURB / 2);
+      const sz = ((bx - ax) / length) * (CURB / 2);
+      const pieces = Math.ceil(length / 2) || 1;
+      const along = (t: number, side: number): Point => [
+        ax + (bx - ax) * t + sx * side,
+        az + (bz - az) * t + sz * side,
+      ];
+      // Pieces on the same side are joined into one stone.
+      let from = 0;
+      let side = 0;
+      for (let piece = 0; piece <= pieces; piece++) {
+        let next = 0;
+        if (piece < pieces) {
+          const t = (piece + 0.5) / pieces;
+          if (onSidewalk(...along(t, 1))) next = 1;
+          else if (onSidewalk(...along(t, -1))) next = -1;
+        }
+        if (next === side) continue;
+        const t = piece / pieces;
+        if (side) stones.push([along(from, side), along(t, side)]);
+        from = t;
+        side = next;
+      }
+    }
+  }
+  return stones;
 }
 
 /** A box standing on a four-cornered footprint, without its underside. */
@@ -255,6 +366,9 @@ export function buildStreets(
   const rails: number[] = [];
   for (const stair of stairs) stairGeometry(stair, groundAt, steps, rails);
 
+  const onSidewalk = coverage(areas.sidewalk);
+  const onRoad = coverage([...areas.road, ...areas.brick]);
+
   const object = new Group();
   object.name = "streets";
   const solid = [
@@ -264,17 +378,29 @@ export function buildStreets(
   for (const part of solid) part.castShadow = true;
   object.add(
     ...solid,
-    mesh(drapePolygons(areas.road, at(ROAD)), flat(0x4a4b4e, 1)),
+    mesh(
+      drapePolygons(areas.road, at(ROAD)),
+      { ...flat(0xffffff, 1), map: roadTexture() },
+      ROAD_TILE,
+    ),
     mesh(
       drapePolygons(areas.brick, at(ROAD)),
       { ...flat(0xffffff, 2), map: brickTexture() },
-      1.6,
+      BRICK_TILE,
     ),
-    mesh(drapePolygons(areas.sidewalk, at(WALK)), flat(0xb3afa6, 3)),
+    mesh(
+      drapePolygons(areas.sidewalk, at(WALK)),
+      { ...flat(0xffffff, 3), map: walkTexture() },
+      WALK_TILE,
+    ),
     mesh(curbFaces(data.curbs, groundAt), {
-      color: 0x9b978f,
+      color: 0x98948b,
       side: DoubleSide,
     }),
+    mesh(
+      ribbons(curbTops(data.curbs, onSidewalk), CURB, at(WALK + 0.005)),
+      flat(0xc4c1b8, 3),
+    ),
     mesh(ribbons(data.yellow, 0.18, at(PAINT)), flat(0xd9a521, 4)),
     mesh(ribbons(data.white, 0.14, at(PAINT)), flat(0xe6e4dc, 4)),
     mesh(
@@ -285,9 +411,6 @@ export function buildStreets(
       flat(0xe6e4dc, 4),
     ),
   );
-
-  const onSidewalk = coverage(areas.sidewalk);
-  const onRoad = coverage([...areas.road, ...areas.brick]);
 
   return {
     object,

@@ -5,6 +5,7 @@ import {
   Fog,
   HemisphereLight,
   Mesh,
+  NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
@@ -61,6 +62,8 @@ export function createStage(parent: HTMLElement): Stage {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // Rolls bright sunlit walls off instead of clipping them, and keeps their hue.
+  renderer.toneMapping = NeutralToneMapping;
   parent.append(renderer.domElement);
 
   const scene = new Scene();
@@ -69,8 +72,9 @@ export function createStage(parent: HTMLElement): Stage {
   const dome = skyDome();
   scene.add(dome);
 
-  const sky = new HemisphereLight(0xcfe3ff, 0x6b6253, 1.4);
-  const sun = new DirectionalLight(0xfff1dc, 2.2);
+  // The sky light is all a shaded wall gets, so it is strong, nearly white, and warm from below.
+  const sky = new HemisphereLight(0xeaf0f8, 0xb4aa9a, 3);
+  const sun = new DirectionalLight(0xffefd8, 1.9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;

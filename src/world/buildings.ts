@@ -25,18 +25,89 @@ export interface BuildingRecord {
   estimated?: string;
 }
 
-const WALL_COLOURS = [
-  0xb4766a, 0xc9b79c, 0xd8cfc0, 0x9c8f83, 0xa9b0ae, 0xbf9a76, 0x8f9aa5,
-  0xc7c2b8,
-].map((hex) => new Color(hex));
+/**
+ * Wall materials common in downtown Seattle. The colours and the choice for each block are
+ * estimates: the City's outlines do not say what a building is made of.
+ */
+export const KIND = {
+  roof: 0,
+  brick: 1,
+  greenTrim: 2,
+  redTrim: 3,
+  terracotta: 4,
+  concrete: 5,
+  glass: 6,
+} as const;
+
+type Finish = [kind: number, colour: Color];
+const finishes = (kind: number, ...hexes: number[]): Finish[] =>
+  hexes.map((hex) => [kind, new Color(hex)]);
+
+const BRICK = finishes(KIND.brick, 0x9c6352, 0x86564a, 0xa77e66, 0xbba183);
+const TERRACOTTA = finishes(KIND.terracotta, 0xddd0b4, 0xd3bd97, 0xe2dccc);
+const CONCRETE = finishes(KIND.concrete, 0xb9b4a9, 0xa8a59e, 0xc6c0b2);
+const STUCCO = [
+  ...finishes(KIND.greenTrim, 0xd8cbaa, 0xc6b08a, 0xdcd6c6, 0xbfc0ac),
+  ...finishes(KIND.redTrim, 0xd2c2a0),
+];
+const GLASS = finishes(KIND.glass, 0x6f909f, 0x7d9a9c, 0x5f7688);
+
+/** The Market's own blocks are mostly cream and tan paint or brick, as photos of it show. */
+const MARKET = [...STUCCO, ...BRICK];
+const LOW = [...BRICK, ...STUCCO, ...CONCRETE];
+const MIDDLE = [...BRICK, ...TERRACOTTA, ...CONCRETE];
+const TALL = [
+  ...GLASS,
+  ...GLASS,
+  ...CONCRETE,
+  ...TERRACOTTA,
+  BRICK[3] as Finish,
+];
+/** Roughly the middle of the Market, and how far its blocks reach from there. Estimates. */
+const MARKET_AT = { x: 0, z: -70, reach: 130 };
+
 const ROOF_COLOURS = [0x6f6d69, 0x85827c, 0x5f6366].map(
   (hex) => new Color(hex),
 );
 
 const BAY = 3; // metres between windows along a wall, a drawing choice
 const STOREY = 3.4; // metres between window rows, a drawing choice
+const SHOPFRONT = 3.9; // metres of ground floor, a drawing choice
 const SINK = 0.5;
 const GROUND_STEP = 5;
+const SIDEWALK = 0.18; // the shop fronts stand on the paving, not under it
+/** A wall whose ground varies less than this has one floor for all its bays. */
+const LEVEL = 0.3;
+
+/** The same number for the same block on every visit. */
+function mix(...values: number[]): number {
+  let h = 2166136261;
+  for (const value of values) {
+    h = Math.imul(h ^ value, 16777619);
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+}
+
+/**
+ * The material and colour of one record: one roof level of an outline. An outline can cover many
+ * blocks, so the place picks as well as the id. Towers use a coarser place, so that their
+ * set-backs match.
+ */
+function finishOf(record: BuildingRecord, outer: Vector2[]): Finish {
+  let x = 0;
+  let z = 0;
+  for (const p of outer) {
+    x += p.x / outer.length;
+    z += p.y / outer.length;
+  }
+  const height = record.top - record.ground;
+  const near = Math.hypot(x - MARKET_AT.x, z - MARKET_AT.z) < MARKET_AT.reach;
+  const list = height > 45 ? TALL : height > 22 ? MIDDLE : near ? MARKET : LOW;
+  const cell = height > 45 ? 60 : 8;
+  const pick = mix(record.id, Math.round(x / cell), Math.round(z / cell));
+  return list[pick % list.length] as Finish;
+}
 
 /** Walls and flat roofs of every building in one geometry, plus the walls for collision. */
 export function buildBuildings(
@@ -46,12 +117,13 @@ export function buildBuildings(
   const position: number[] = [];
   const normal: number[] = [];
   const colour: number[] = [];
-  // Window column, window row, metres below the roof. A negative row means no windows.
+  // Window column (negative: no windows), metres above the bay's own ground floor, metres below
+  // the roof, and metres above the building's datum, from which the window rows are counted.
   const facade: number[] = [];
+  const kinds: number[] = [];
   const walls: Wall[] = [];
 
   for (const record of records) {
-    const paint = WALL_COLOURS[record.id % WALL_COLOURS.length] as Color;
     const tar = ROOF_COLOURS[record.id % ROOF_COLOURS.length] as Color;
     const rings = record.rings.map((flat) => {
       const points: Vector2[] = [];
@@ -60,6 +132,7 @@ export function buildBuildings(
       }
       return points;
     });
+    const [kind, paint] = finishOf(record, rings[0] ?? []);
 
     // The game's ground may differ a little from the lidar, so look again before standing on it.
     let bottom = record.base;
@@ -81,12 +154,14 @@ export function buildBuildings(
       z: number,
       n: [number, number, number],
       c: Color,
-      f: [number, number, number],
+      f: [number, number, number, number],
+      k: number,
     ): void => {
       position.push(x, y, z);
       normal.push(...n);
       colour.push(c.r, c.g, c.b);
       facade.push(...f);
+      kinds.push(k);
     };
 
     for (const ring of rings) {
@@ -100,17 +175,45 @@ export function buildBuildings(
           0,
           (a.x - b.x) / length,
         ];
-        const bays = Math.floor(length / BAY);
-        const corner = (p: Vector2, column: number, y: number): void => {
-          const row = bays > 0 ? (y - record.ground) / STOREY : -1000;
-          vertex(p.x, y, p.y, n, paint, [column, row, record.top - y]);
+        const bays = length < 2.2 ? 0 : Math.max(1, Math.round(length / BAY));
+        const floorOf = (from: number, to: number): number => {
+          let highest = -Infinity;
+          const steps = Math.max(2, Math.ceil(((to - from) * length) / 0.5));
+          for (let step = 0; step <= steps; step++) {
+            const t = from + ((to - from) * step) / steps;
+            const y = groundAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            highest = Math.max(highest, y);
+          }
+          return highest + SIDEWALK;
         };
-        corner(a, 0, bottom);
-        corner(b, bays, record.top);
-        corner(b, bays, bottom);
-        corner(a, 0, bottom);
-        corner(a, 0, record.top);
-        corner(b, bays, record.top);
+        // Upper windows run level along a slope; the shop fronts step down it bay by bay.
+        let floors = Array.from({ length: bays || 1 }, (_, bay) =>
+          floorOf(bay / (bays || 1), (bay + 1) / (bays || 1)),
+        );
+        const highest = Math.max(...floors);
+        if (highest - Math.min(...floors) < LEVEL) floors = [highest];
+        floors.forEach((floor, part) => {
+          const from = part / floors.length;
+          const to = (part + 1) / floors.length;
+          const corner = (t: number, y: number): void => {
+            const column = bays > 0 ? t * bays : -1;
+            vertex(
+              a.x + (b.x - a.x) * t,
+              y,
+              a.y + (b.y - a.y) * t,
+              n,
+              paint,
+              [column, y - floor, record.top - y, y - record.ground],
+              kind,
+            );
+          };
+          corner(from, bottom);
+          corner(to, record.top);
+          corner(to, bottom);
+          corner(from, bottom);
+          corner(from, record.top);
+          corner(to, record.top);
+        });
         walls.push({
           x1: a.x,
           z1: a.y,
@@ -135,7 +238,7 @@ export function buildBuildings(
         [b, c] = [c, b];
       }
       for (const p of [a, b, c]) {
-        vertex(p.x, record.top, p.y, [0, 1, 0], tar, [0, -1000, 0]);
+        vertex(p.x, record.top, p.y, [0, 1, 0], tar, [-1, 0, 0, 0], KIND.roof);
       }
     }
   }
@@ -144,40 +247,121 @@ export function buildBuildings(
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colour, 3));
-  geometry.setAttribute("facade", new Float32BufferAttribute(facade, 3));
+  geometry.setAttribute("facade", new Float32BufferAttribute(facade, 4));
+  geometry.setAttribute("kind", new Float32BufferAttribute(kinds, 1));
   geometry.computeBoundingSphere();
   return { geometry, walls };
 }
 
-/** A Lambert material that paints a grid of windows on the walls. */
+const metres = (value: number): string => value.toFixed(2);
+
+/** Paints ground-floor shop fronts, framed windows and a cornice on the walls. */
+const FACADE = `#include <color_fragment>
+  if (vKind > 0.5) {
+    float column = vFacade.x;
+    float h = vFacade.y;
+    float d = vFacade.z;
+    float kind = floor(vKind + 0.5);
+    float wx = fwidth(column) + 1e-4;
+    float wh = fwidth(h) + 1e-4;
+    float x = fract(column);
+    float bay = floor(column);
+    vec3 wall = diffuseColor.rgb;
+    vec3 trim = kind == 2.0 ? vec3(0.07, 0.17, 0.12)
+      : kind == 3.0 ? vec3(0.2, 0.055, 0.045)
+      : kind == 1.0 ? vec3(0.55, 0.5, 0.42)
+      : wall * 0.55;
+    vec3 pale = mix(wall, vec3(0.75, 0.72, 0.65), 0.45);
+    vec3 paint = wall;
+    // Brick courses and joints, only near enough to be wider than a pixel.
+    if (kind == 1.0) {
+      float course = floor(h / 0.08);
+      float joint = max(step(0.85, fract(h / 0.08)), step(0.93, fract(column * 13.0 + course * 0.5)));
+      paint *= 1.0 + (joint * 0.16 - 0.03) * (1.0 - smoothstep(0.012, 0.03, max(wh, wx * 3.0)));
+    }
+
+    float above = vFacade.w - ${metres(SHOPFRONT)};
+    float row = floor(above / ${metres(STOREY)});
+    float up = above - row * ${metres(STOREY)};
+    float y = up / ${metres(STOREY)};
+    float wy = fwidth(vFacade.w) / ${metres(STOREY)} + 1e-4;
+    // Whole windows only: clear of the shop fronts below and of the cornice above.
+    bool storey = column >= 0.0 && above >= 0.0 && h - up >= ${metres(SHOPFRONT - 0.5)}
+      && d - (${metres(STOREY)} - up) >= 0.35;
+    float far = clamp(max(wx, wy) * 2.5 - 0.3, 0.0, 1.0);
+    float shade = fract(sin(bay * 12.9898 + row * 78.233) * 43758.5453);
+    vec3 glass = mix(vec3(0.035, 0.06, 0.085), vec3(0.13, 0.2, 0.28), smoothstep(0.3, 0.85, y) * 0.7 + shade * 0.2);
+
+    if (storey && kind == 6.0) {
+      vec3 pane = mix(glass, wall, 0.45);
+      float inside = band(0.04, 0.96, x, wx) * band(0.2, 0.98, y, wy);
+      paint = mix(paint, pane, mix(inside, 0.72, far));
+    } else if (storey) {
+      float frame = band(0.2, 0.8, x, wx) * band(0.2, 0.83, y, wy);
+      float pane = band(0.24, 0.76, x, wx) * band(0.25, 0.79, y, wy);
+      float bars = max(band(0.485, 0.515, x, wx), band(0.55, 0.575, y, wy));
+      float sill = band(0.17, 0.83, x, wx) * band(0.15, 0.2, y, wy);
+      vec3 near = mix(paint, trim, frame);
+      near = mix(near, mix(glass, trim, bars * 0.8), pane);
+      near = mix(near, pale, sill);
+      paint = mix(near, mix(wall, mix(glass, trim, 0.2), 0.36), far);
+    }
+
+    // The ground floor: a stone base, shop windows, then a sign board under a belt course.
+    float tall = h + d;
+    if (tall >= 4.0 && h < ${metres(SHOPFRONT)}) {
+      float fx = clamp(wx * 2.5 - 0.3, 0.0, 1.0);
+      vec3 base = mix(wall * 0.72, vec3(0.3, 0.29, 0.27), 0.3);
+      paint = mix(paint, base, 1.0 - smoothstep(0.45 - wh, 0.45 + wh, h));
+      if (column >= 0.0) {
+        float front = band(0.07, 0.93, x, wx) * band(0.45, 3.0, h, wh);
+        float pane = band(0.11, 0.89, x, wx) * band(0.55, 2.9, h, wh);
+        float bars = max(max(band(0.36, 0.385, x, wx), band(0.64, 0.665, x, wx)), band(2.3, 2.38, h, wh));
+        vec3 shop = mix(vec3(0.045, 0.05, 0.055), vec3(0.15, 0.18, 0.2), smoothstep(0.6, 2.9, h) * 0.7) + vec3(0.05, 0.03, 0.0) * shade;
+        paint = mix(paint, mix(trim, mix(shop, trim, bars), pane), mix(front, 0.7, fx));
+        float pick = fract(sin(bay * 43.17 + vKind * 7.3) * 9631.7);
+        vec3 board = pick < 0.3 ? vec3(0.05, 0.13, 0.09)
+          : pick < 0.55 ? vec3(0.23, 0.045, 0.035)
+          : pick < 0.7 ? vec3(0.03, 0.05, 0.11)
+          : pale;
+        paint = mix(paint, board, band(0.07, 0.93, x, wx) * band(3.05, 3.55, h, wh));
+      }
+      paint = mix(paint, pale, band(3.65, ${metres(SHOPFRONT)}, h, wh));
+    }
+
+    // The cornice, with the shadow it throws under it.
+    float wd = fwidth(d) + 1e-4;
+    vec3 cap = kind == 6.0 ? wall * 0.6 : pale;
+    paint = mix(paint, cap, 1.0 - smoothstep(0.3 - wd, 0.3 + wd, d));
+    paint = mix(paint, wall * 0.55, band(0.3, 0.5, d, wd));
+    diffuseColor.rgb = paint;
+  }`;
+
+/** A Lambert material that paints the facades in the shader, so that they cost no geometry. */
 function facadeMaterial(): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec3 facade;\nvarying vec3 vFacade;",
+        "#include <common>\nattribute vec4 facade;\nattribute float kind;\nvarying vec4 vFacade;\nvarying float vKind;",
       )
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvFacade = facade;",
+        "#include <begin_vertex>\nvFacade = facade;\nvKind = kind;",
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vFacade;")
       .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-        if (vFacade.y > 0.0 && vFacade.z > 0.9) {
-          vec2 cell = fract(vFacade.xy);
-          vec2 soft = fwidth(vFacade.xy);
-          vec2 pane = smoothstep(vec2(0.22, 0.28) - soft, vec2(0.22, 0.28) + soft, cell)
-            - smoothstep(vec2(0.78, 0.8) - soft, vec2(0.78, 0.8) + soft, cell);
-          // Far away the windows are smaller than a pixel, so blend to their average.
-          float far = clamp(max(soft.x, soft.y) * 2.0 - 0.3, 0.0, 1.0);
-          float glass = mix(pane.x * pane.y, 0.29, far);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.07, 0.1), glass * 0.85);
+        "#include <common>",
+        `#include <common>
+        varying vec4 vFacade;
+        varying float vKind;
+        // How much of a pixel, w wide at v, lies between lo and hi.
+        float band(float lo, float hi, float v, float w) {
+          return clamp((min(v + 0.5 * w, hi) - max(v - 0.5 * w, lo)) / w, 0.0, 1.0);
         }`,
-      );
+      )
+      .replace("#include <color_fragment>", FACADE);
   };
   return material;
 }
