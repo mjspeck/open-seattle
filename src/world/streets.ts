@@ -20,7 +20,7 @@ import {
   type Rings,
   refine,
 } from "./drape.ts";
-import type { PartContext, WorldPart } from "./part.ts";
+import type { PartContext, Wall, WorldPart } from "./part.ts";
 import {
   along,
   layStair,
@@ -37,6 +37,16 @@ export interface StreetData {
   white: Point[][];
   crosswalks: Point[][];
   stairs: StairRecord[];
+  alley?: AlleyData;
+}
+
+/** The open ramp of Lower Post Alley, as pipeline/streets.py places it. */
+export interface AlleyData {
+  floor: Point[];
+  /** Foot of the retaining wall, from the top of the ramp to its bottom. */
+  wall: [Point, Point];
+  /** North edge of the pavement built over the wall, parallel to it. */
+  deck: [Point, Point];
 }
 
 /** Metres above the bare ground, so nothing flickers against it. */
@@ -51,6 +61,8 @@ const WALK = 0.18;
 export const BEARING = 0.75;
 /** Metres of pale kerb stone along the road's edge. An estimate. */
 const CURB = 0.2;
+/** A drop no deeper than this needs no wall. */
+const PAVING_STEP = 0.2;
 
 type Vec = [number, number, number];
 
@@ -352,6 +364,184 @@ function stairGeometry(
   }
 }
 
+// The alley's sizes and colours are estimates, matched by eye to photos of it.
+const RAIL = 1.1; // height of the railing above the pavement
+const COPING = 0.22; // depth of the wall's overhanging cap
+const KERB = 0.6; // width of the raised strip along the foot of the wall
+const BAY = 2.4; // metres between railing posts, and between the cap's brackets
+const PICKET = 0.3;
+// Mostly paper, with a few coloured bills.
+const POSTERS = [
+  0xd9d2c4, 0xcfc8bc, 0xe4e0d6, 0x8f8a82, 0x9c6050, 0x587279, 0xab955f,
+];
+
+/** Grey granite setts, as the alley is paved. */
+function settTexture(): DataTexture {
+  return pattern(256, (x, y) => {
+    const course = Math.floor(x / 20);
+    const shifted = (y + (course % 2) * 14) % 252;
+    const grain = (scatter(x, y) - 0.5) * 18;
+    if (x % 20 < 3 || shifted % 28 < 3) return tint([66, 63, 60], grain);
+    const stone = (scatter(course, Math.floor(shifted / 28)) - 0.5) * 30;
+    return tint([116, 112, 108], stone + grain);
+  });
+}
+
+/**
+ * The ramp, the wall that holds up Pike Street beside it, the pavement over the grid's slope
+ * behind that wall, and the railing that keeps walkers from the drop.
+ */
+function layAlley(data: AlleyData, groundAt: Lift) {
+  const [[ax, az], [bx, bz]] = data.wall;
+  const [[cx, cz]] = data.deck;
+  const length = Math.hypot(bx - ax, bz - az);
+  const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+  // Out from the wall, into the alley. The pavement lies `width` the other way.
+  const width = Math.hypot(cx - ax, cz - az);
+  const [vx, vz] = [(ax - cx) / width, (az - cz) / width];
+  const spot = (s: number, out: number): Point => [
+    ax + ux * s + vx * out,
+    az + uz * s + vz * out,
+  ];
+  const count = Math.ceil(length);
+  const piece = length / count;
+  const stations = Array.from({ length: count + 1 }, (_, i) => {
+    const s = i * piece;
+    return {
+      s,
+      street: groundAt(...spot(s, -width)) + WALK,
+      floor: groundAt(...spot(s, 1)) + ROAD,
+    };
+  });
+  const level = (s: number, of: "street" | "floor"): number => {
+    const i = Math.min(Math.max(Math.floor(s / piece), 0), count - 1);
+    const a = stations[i] as (typeof stations)[number];
+    const b = stations[i + 1] as (typeof stations)[number];
+    return a[of] + ((b[of] - a[of]) * (s - a.s)) / piece;
+  };
+
+  const deck: number[] = [];
+  const stone: number[] = [];
+  const kerb: number[] = [];
+  const rails: number[] = [];
+  const posters = POSTERS.map((): number[] => []);
+  const walls: Wall[] = [];
+
+  /** A strip along the wall from `s0` to `s1`, between two offsets and two heights. */
+  const beam = (
+    out: number[],
+    [s0, s1]: [number, number],
+    [near, far]: [number, number],
+    [y0, y1]: [number, number],
+    depth: number,
+  ): void => {
+    const foot = [spot(s0, near), spot(s0, far), spot(s1, far), spot(s1, near)];
+    const tops = [y0, y0, y1, y1];
+    prism(out, foot, Math.min(y0, y1) - depth, tops);
+  };
+  const up = (p: Point, y: number): Vec => [p[0], y, p[1]];
+
+  for (let i = 0; i < count; i++) {
+    const a = stations[i] as (typeof stations)[number];
+    const b = stations[i + 1] as (typeof stations)[number];
+    const span: [number, number] = [a.s, b.s];
+    quad(
+      deck,
+      up(spot(a.s, -width), a.street),
+      up(spot(b.s, -width), b.street),
+      up(spot(b.s, 0), b.street),
+      up(spot(a.s, 0), a.street),
+    );
+    // At the top the ramp is level with the street, so there is nothing to hold up.
+    if (b.street - b.floor <= PAVING_STEP) continue;
+    quad(
+      stone,
+      up(spot(a.s, 0), a.floor - 0.5),
+      up(spot(b.s, 0), b.floor - 0.5),
+      up(spot(b.s, 0), b.street),
+      up(spot(a.s, 0), a.street),
+    );
+    beam(stone, span, [-0.2, 0.18], [a.street + 0.03, b.street + 0.03], COPING);
+    beam(kerb, span, [0, KERB], [a.floor + 0.14, b.floor + 0.14], 0.6);
+    for (const height of [0.12, 0.6, RAIL]) {
+      beam(
+        rails,
+        span,
+        [-0.12, -0.05],
+        [a.street + height, b.street + height],
+        height === RAIL ? 0.08 : 0.04,
+      );
+    }
+    walls.push({
+      x1: spot(a.s, 0)[0],
+      z1: spot(a.s, 0)[1],
+      x2: spot(b.s, 0)[0],
+      z2: spot(b.s, 0)[1],
+      bottom: a.floor - 1,
+      top: Math.max(a.street, b.street) + RAIL,
+    });
+  }
+
+  const railed = (s: number): boolean =>
+    level(s, "street") - level(s, "floor") > PAVING_STEP;
+  for (let s = 0; s <= length; s += PICKET) {
+    if (!railed(s)) continue;
+    const y = level(s, "street");
+    beam(rails, [s, s + 0.02], [-0.1, -0.07], [y + RAIL, y + RAIL], RAIL);
+  }
+  for (let s = 0; s <= length; s += BAY) {
+    if (!railed(s)) continue;
+    const y = level(s, "street");
+    const top = y + RAIL + 0.1;
+    beam(rails, [s, s + 0.11], [-0.14, -0.03], [top, top], RAIL + 0.1);
+    const under = y - COPING + 0.03;
+    if (under - level(s, "floor") > 0.6) {
+      beam(stone, [s, s + 0.25], [0, 0.16], [under, under], 0.35);
+    }
+  }
+  // Paper posters cover the wall, overlapping in rough rows. Their places are made up.
+  for (let i = 0, row = 0; row < 3; row++) {
+    for (let s = 0.2 + row * 0.23; s < length - 1; i++) {
+      const wide = 0.3 + scatter(i, 1) * 0.55;
+      const foot = level(s, "floor") + 0.2 + row * 0.75 + scatter(i, 2) * 0.3;
+      const head = Math.min(
+        level(s, "street") - COPING - 0.45,
+        foot + 0.45 + scatter(i, 3) * 0.5,
+      );
+      if (head - foot > 0.2) {
+        const colour = Math.floor(scatter(i, 4) * (POSTERS.length - 0.001));
+        const lean = level(s + wide, "floor") - level(s, "floor");
+        // Each row lies a little proud of the one below, so that none flickers.
+        const out = 0.012 + row * 0.006 + (i % 2) * 0.003;
+        quad(
+          posters[colour] as number[],
+          up(spot(s, out), foot),
+          up(spot(s + wide, out), foot + lean),
+          up(spot(s + wide, out), head + lean),
+          up(spot(s, out), head),
+        );
+      }
+      s += wide - 0.08 + scatter(i, 5) * 0.2;
+    }
+  }
+
+  const onFloor = coverage([[data.floor]]);
+  const surfaceAt = (x: number, z: number, maxY: number): number | null => {
+    const s = (x - ax) * ux + (z - az) * uz;
+    const out = (x - ax) * vx + (z - az) * vz;
+    let y: number | null = null;
+    if (s >= 0 && s <= length && out >= -width && out <= 0) {
+      y = level(s, "street");
+    } else if (onFloor(x, z)) {
+      y = groundAt(x, z) + ROAD;
+      if (out <= KERB && railed(s)) y = level(s, "floor") + 0.14;
+    }
+    return y !== null && y <= maxY ? y : null;
+  };
+  const floor = drapePolygons([[data.floor]], (x, z) => groundAt(x, z) + ROAD);
+  return { floor, deck, stone, kerb, rails, posters, walls, surfaceAt };
+}
+
 export function buildStreets(
   data: StreetData,
   groundAt: PartContext["groundAt"],
@@ -366,6 +556,7 @@ export function buildStreets(
   const rails: number[] = [];
   for (const stair of stairs) stairGeometry(stair, groundAt, steps, rails);
 
+  const alley = data.alley && layAlley(data.alley, groundAt);
   const onSidewalk = coverage(areas.sidewalk);
   const onRoad = coverage([...areas.road, ...areas.brick]);
 
@@ -412,10 +603,27 @@ export function buildStreets(
     ),
   );
 
+  if (alley) {
+    const sides = { side: DoubleSide };
+    object.add(
+      mesh(alley.floor, { ...flat(0xffffff, 1), map: settTexture() }, 2.2),
+      mesh(alley.deck, { ...sides, map: walkTexture() }, WALK_TILE),
+      mesh(alley.stone, { ...sides, color: 0x8d8981 }),
+      mesh(alley.kerb, { ...sides, color: 0x9a968d }),
+      mesh(alley.rails, { ...sides, color: 0x3a4240 }),
+      ...alley.posters.map((positions, i) =>
+        mesh(positions, { ...sides, color: POSTERS[i] as number }),
+      ),
+    );
+  }
+
   return {
     object,
+    walls: alley?.walls,
     surfaceAt(x, z, maxY) {
-      const step = stairsSurfaceAt(stairs, x, z, maxY);
+      let step = stairsSurfaceAt(stairs, x, z, maxY);
+      const ramp = alley?.surfaceAt(x, z, maxY) ?? null;
+      if (ramp !== null && (step === null || ramp > step)) step = ramp;
       // Feet stand on the paving as it is drawn, not on the ground under it.
       const lift = onSidewalk(x, z) ? WALK : onRoad(x, z) ? ROAD : null;
       if (lift === null) return step;
