@@ -192,7 +192,8 @@ function neon(
 
 /** The open steel frame: posts, beams, braces, catwalks and the struts that hold it from behind. */
 function frame(batch: Batch, steel: MeshStandardMaterial): void {
-  const foot = SIGN.roof - 1.5;
+  // Just inside the roof of the hall below, which is open to view from underneath.
+  const foot = SIGN.roof - 0.3;
   const beam = (a: Point, b: Point, thick: number, z = -0.12): void => {
     batch.add(
       steel,
@@ -333,7 +334,7 @@ export async function loadMarketSign(context: PartContext): Promise<WorldPart> {
   const steel = paint(0x17181a);
   const white = paint(0xeeeae2, 0.45);
   const black = paint(0x1b1b1d);
-  const green = paint(0x5a6f62);
+  const green = paint(0x2f5c49);
 
   const sign = new Group();
   sign.name = "public-market-center";

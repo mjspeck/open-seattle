@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import NDArray
 from shapely import contains_xy
 from shapely.geometry import LineString, Polygon, shape
+from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 
 from pipeline.buildings_fetch import MARGIN, POINT_MARGIN, RAW, box
@@ -33,9 +34,27 @@ MIN_ROOF_POINTS = 8
 MIN_ROOF_SHARE = 0.2
 ESTIMATED_HEIGHT = 4.0  # metres, a guess for one low storey
 SINK = 0.5  # metres the walls reach below the lowest ground
+SLICE = 8.0  # metres of arcade under one floor height
+SLIVER = 1.0  # square metres; smaller scraps of a cut are dropped
 # A narrow canopy at the foot of Pike Street, as local (x, z) metres. Its roof is open
 # underneath, and walls to the ground would hide the market sign, so it is left out.
 CANOPY = [(70.0, -36.2), (103.0, -57.0), (108.0, -53.0), (77.5, -33.9), (74.0, -35.0)]
+# The Market's open halls along Pike Place, as local (x, z) metres: the Main Arcade and
+# the corner under the sign. Above the street src/world/market-arcade.ts draws them, so
+# the blocks here are cut down to the street floor, keeping the levels below. The
+# outline is drawn by hand along the City's; the depth of 7 m is an estimate.
+ARCADE = [
+    (73.7, -36.3),
+    (-18.4, -122.3),
+    (-23.2, -117.2),
+    (59.1, -40.4),
+    (54.3, -35.3),
+    (62.0, -20.0),
+    (70.5, -24.5),
+    (76.0, -30.0),
+    (79.0, -34.0),
+]
+STREET_OUT = 4.0  # metres from the arcade's edge to where its street floor is read
 
 
 def roof_height(z: Floats, ground: Floats) -> tuple[float | None, str | None]:
@@ -176,7 +195,17 @@ def bake() -> list[dict]:
         return e[inside], n[inside], heights, heights - low[span][near][inside]
 
     origin = CITY["origin"]
-    canopy = Polygon([(origin["east"] + x, origin["north"] - z) for x, z in CANOPY])
+
+    def on_map(points: list[tuple[float, float]]) -> Polygon:
+        return Polygon([(origin["east"] + x, origin["north"] - z) for x, z in points])
+
+    canopy = on_map(CANOPY)
+    arcade = on_map(ARCADE)
+    # The first edge of ARCADE is the street's.
+    edge = LineString(arcade.exterior.coords[:2])
+    street = edge.parallel_offset(STREET_OUT, "right")
+    if street.distance(arcade.centroid) < edge.distance(arcade.centroid):
+        street = edge.parallel_offset(STREET_OUT, "left")
 
     buildings = []
     for feature in sorted(features, key=lambda f: f["properties"]["OUTLINE_ID"]):
@@ -186,20 +215,67 @@ def bake() -> list[dict]:
             e, n, heights, floor = roof_points(outline)
             raised = heights > floor + CLEARANCE
             for polygon in split(outline, e[raised], n[raised], heights[raised]):
-                buildings.append(
-                    record(
-                        feature["properties"]["OUTLINE_ID"],
-                        polygon,
-                        roof_points,
-                        ground,
-                    )
-                )
+                name = feature["properties"]["OUTLINE_ID"]
+                if not polygon.intersects(arcade):
+                    buildings.append(record(name, polygon, roof_points, ground))
+                    continue
+                for part in parts_of(polygon.difference(arcade)):
+                    buildings.append(record(name, part, roof_points, ground))
+                for part in parts_of(polygon.intersection(arcade)):
+                    buildings += below_street(name, part, street, ground)
     missed = {f["properties"]["OUTLINE_ID"] for f in features} - {
         b["id"] for b in buildings
     }
     if missed:
         raise ValueError(f"outlines without a building: {sorted(missed)}")
     return buildings
+
+
+def parts_of(geometry: BaseGeometry) -> list[Polygon]:
+    """The polygons of a cut shape, without the slivers a cut leaves."""
+    return [
+        part
+        for part in getattr(geometry, "geoms", [geometry])
+        if isinstance(part, Polygon) and part.area > SLIVER
+    ]
+
+
+def below_street(
+    outline_id: int, polygon: Polygon, street: LineString, ground: Ground
+) -> list[dict]:
+    """The levels under one arcade floor, in lengths that follow the street down."""
+    out = []
+    length = street.length
+    start = np.array(street.coords[0])
+    along = (np.array(street.coords[-1]) - start) / length
+    across = np.array([-along[1], along[0]])
+    for at in np.arange(-SLICE * 3, length + SLICE * 3, SLICE):
+        corners = [
+            start + along * s + across * d
+            for s, d in [(at, -40), (at + SLICE, -40), (at + SLICE, 40), (at, 40)]
+        ]
+        for part in parts_of(polygon.intersection(Polygon(corners))):
+            # The lower end of this length, so that no block stands proud of the floor.
+            beside = np.array(
+                [
+                    street.interpolate(float(np.clip(s, SLICE, length))).coords[0]
+                    for s in (at, at + SLICE)
+                ]
+            )
+            top = float(ground(beside[:, 0], beside[:, 1]).min()) - 0.1
+            lowest = wall_base(part, ground)
+            # Thinner levels are left to the ground and the arcade's skirt.
+            if top - lowest >= CLEARANCE:
+                out.append(
+                    {
+                        "id": outline_id,
+                        "base": round(lowest - SINK, 1),
+                        "ground": round(lowest, 1),
+                        "top": round(top, 1),
+                        "rings": rings(part),
+                    }
+                )
+    return out
 
 
 def record(
