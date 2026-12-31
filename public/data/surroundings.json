@@ -1,0 +1,7 @@
+{
+  "azimuths": 960,
+  "rings": 251,
+  "first": 1200,
+  "growth": 0.02,
+  "roundBy": 6000
+}

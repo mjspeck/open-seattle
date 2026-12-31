@@ -15,7 +15,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-const HAZE = new Color(0xb9cfe0);
+export const HAZE = new Color(0xb9cfe0);
 const ZENITH = new Color(0x5b8fc4);
 /** Metres from the viewer to the edge of the box that gets sharp shadows. */
 const SHADOW_REACH = 150;
@@ -25,6 +25,9 @@ export interface Stage {
   renderer: WebGLRenderer;
   scene: Scene;
   camera: PerspectiveCamera;
+  /** The sky and the land out to the horizon, drawn first, in a pass of their own. */
+  distant: Scene;
+  render(): void;
   /** Moves the shadow box so that it surrounds a spot. */
   follow(spot: Vector3): void;
 }
@@ -69,12 +72,20 @@ export function createStage(parent: HTMLElement): Stage {
   const scene = new Scene();
   scene.fog = new Fog(HAZE, 600, 6000);
   const camera = new PerspectiveCamera(70, 1, 0.15, 40000);
+  // Its own depth range, far out, so that neither pass flickers. See docs/adr/0004.
+  const distant = new Scene();
+  const farCamera = new PerspectiveCamera(camera.fov, 1, 200, 250_000);
   const dome = skyDome();
-  scene.add(dome);
+  distant.add(dome);
+  renderer.autoClear = false;
 
   // The sky light is all a shaded wall gets, so it is strong, nearly white, and warm from below.
   const sky = new HemisphereLight(0xeaf0f8, 0xb4aa9a, 3);
   const sun = new DirectionalLight(0xffefd8, 1.9);
+  // The same light on the far land, without the shadows.
+  const farSun = sun.clone();
+  farSun.position.copy(TOWARDS_SUN);
+  distant.add(sky.clone(), farSun);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
@@ -89,7 +100,6 @@ export function createStage(parent: HTMLElement): Stage {
   const follow = (spot: Vector3): void => {
     sun.target.position.copy(spot);
     sun.position.copy(TOWARDS_SUN).multiplyScalar(500).add(spot);
-    dome.position.copy(spot);
   };
   follow(new Vector3());
 
@@ -97,9 +107,22 @@ export function createStage(parent: HTMLElement): Stage {
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    farCamera.aspect = camera.aspect;
+    farCamera.updateProjectionMatrix();
   };
   window.addEventListener("resize", resize);
   resize();
 
-  return { renderer, scene, camera, follow };
+  const render = (): void => {
+    farCamera.position.copy(camera.position);
+    farCamera.quaternion.copy(camera.quaternion);
+    dome.position.copy(camera.position);
+    renderer.clear();
+    renderer.render(distant, farCamera);
+    // Everything near is in front of everything far.
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+  };
+
+  return { renderer, scene, camera, distant, render, follow };
 }

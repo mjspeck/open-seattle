@@ -1,4 +1,5 @@
-// The bare ground from the baked USGS heights, and the bay as one level sheet.
+// The bare ground from the baked USGS heights, and the bay as one level sheet. Past the outer
+// grid, surroundings.ts carries both on to the horizon.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -9,11 +10,10 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
 } from "three";
+import { CITY } from "../city.ts";
 import { type GroundMeta, type HeightGrid, readGround } from "./height-grid.ts";
 import { BEARING, WALK_COLOUR, WALK_TILE, walkTexture } from "./streets.ts";
-
-/** How far the land goes on, level, past the outer grid. The haze hides its end. */
-const APRON = 9000;
+import { TOWN_GLSL } from "./surroundings.ts";
 
 /**
  * The city blocks are built up, so flat land is worn concrete, a shade darker than the sidewalks.
@@ -31,6 +31,8 @@ export interface Ground {
   heightAt(x: number, z: number): number;
   /** Mean sea level in metres, NAVD88. */
   seaLevel: number;
+  /** The coarser grid, whose edge the far land continues. */
+  outer: HeightGrid;
 }
 
 /** A mesh of one grid. `hole` leaves out the cells that a finer grid covers. */
@@ -154,46 +156,44 @@ function pavedMaterial(): MeshLambertMaterial {
   return material;
 }
 
-/** Carries the outer grid's edge straight outwards, so the land has no cliff at its end. */
-function apronGeometry(grid: HeightGrid, seaLevel: number): BufferGeometry {
-  const { cols, rows, spec } = grid;
-  const edge: [number, number][] = [];
-  for (let col = 0; col < cols - 1; col++) edge.push([col, 0]);
-  for (let row = 0; row < rows - 1; row++) edge.push([cols - 1, row]);
-  for (let col = cols - 1; col > 0; col--) edge.push([col, rows - 1]);
-  for (let row = rows - 1; row > 0; row--) edge.push([0, row]);
-
-  const positions: number[] = [];
-  const colors: number[] = [];
-  for (const [col, row] of edge) {
-    const x = spec.minX + col * spec.step;
-    const z = spec.minZ + row * spec.step;
-    const height = grid.point(col, row);
-    const outX = col === 0 ? -APRON : col === cols - 1 ? APRON : 0;
-    const outZ = row === 0 ? -APRON : row === rows - 1 ? APRON : 0;
-    positions.push(x, height, z, x + outX, height, z + outZ);
-    const { r, g, b } = height < seaLevel + 1 ? SHORE : LAND;
-    colors.push(r, g, b, r, g, b);
-  }
-  const indices: number[] = [];
-  for (let i = 0; i < edge.length; i++) {
-    const a = i * 2;
-    const b = ((i + 1) % edge.length) * 2;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
-  }
-
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new BufferAttribute(new Float32Array(positions), 3),
-  );
-  geometry.setAttribute(
-    "color",
-    new BufferAttribute(new Float32Array(colors), 3),
-  );
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+/**
+ * The outer grid: the land's own colour by the map's edge, giving way to the city seen from far
+ * off, as surroundings.ts carries it on.
+ */
+function outerMaterial(): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({ vertexColors: true });
+  const edge = Math.max(CITY.limits.maxX, CITY.limits.maxZ);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        attribute float paved;
+        varying float vPaved;
+        varying vec2 vSpot;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vPaved = paved;
+        vSpot = position.xz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying float vPaved;
+        varying vec2 vSpot;
+        ${TOWN_GLSL}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float beyond = smoothstep(${edge.toFixed(1)}, ${(edge + 250).toFixed(1)}, max(abs(vSpot.x), abs(vSpot.y)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, town(vSpot), vPaved * beyond);`,
+      );
+  };
+  return material;
 }
 
 export async function loadGround(dataUrl: string): Promise<Ground> {
@@ -208,26 +208,25 @@ export async function loadGround(dataUrl: string): Promise<Ground> {
   ]);
   const { inner, outer, heightAt, seaLevel } = readGround(meta, data);
 
-  const land = new MeshLambertMaterial({ vertexColors: true });
   const object = new Group();
   // Only the inner grid can be walked on, so only it is near enough to show joints.
   for (const [geometry, material] of [
     [gridGeometry(inner, seaLevel), pavedMaterial()],
-    [gridGeometry(outer, seaLevel, inner.spec), land],
-    [apronGeometry(outer, seaLevel), land],
+    [gridGeometry(outer, seaLevel, inner.spec), outerMaterial()],
   ] as const) {
     const mesh = new Mesh(geometry, material);
     mesh.receiveShadow = true;
     object.add(mesh);
   }
 
+  const { minX, maxX, minZ, maxZ } = outer.spec;
   const bay = new Mesh(
-    new PlaneGeometry(APRON * 4, APRON * 4).rotateX(-Math.PI / 2),
+    new PlaneGeometry(maxX - minX, maxZ - minZ).rotateX(-Math.PI / 2),
     new MeshLambertMaterial({ color: 0x3f6478 }),
   );
-  bay.position.y = seaLevel;
+  bay.position.set((minX + maxX) / 2, seaLevel, (minZ + maxZ) / 2);
   bay.receiveShadow = true;
   object.add(bay);
 
-  return { object, heightAt, seaLevel };
+  return { object, heightAt, seaLevel, outer };
 }
