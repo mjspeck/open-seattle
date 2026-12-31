@@ -1,6 +1,6 @@
 # Draw distant land in its own pass, with its own camera
 
-**Status:** Proposed, 31 December 2026
+**Status:** Accepted, 31 December 2026
 
 ## Context
 
