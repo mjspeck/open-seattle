@@ -20,4 +20,4 @@ Distant things have their own haze. Up to 1.5 km it equals the near scene's fog,
 
 ## Consequences
 
-The near scene is unchanged. Depth at 95 km resolves about 2 m. A new far thing, such as a ferry across the bay, goes in `stage.distant` and needs a custom haze, not the scene's fog. Nothing inside the outer grid may go there, and if the playable area grows past about 1 km from the origin, the grid and the far camera's near plane must be looked at again. Post effects, if added, must take both passes into one target.
+The near scene is unchanged. Depth at 95 km resolves about 3 m. A new far thing, such as a ferry across the bay, goes in `stage.distant` and needs a custom haze, not the scene's fog. Nothing inside the outer grid may go there, and if the playable area grows past about 1 km from the origin, the grid and the far camera's near plane must be looked at again. Post effects, if added, must take both passes into one target.

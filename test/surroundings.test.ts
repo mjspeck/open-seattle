@@ -95,7 +95,7 @@ test("the far land starts on the edge of the ground, with no step", () => {
 });
 
 test("every triangle faces up, and together they cover each bearing once", () => {
-  const indices = surroundingIndices(meta, points).flat();
+  const indices = surroundingIndices(meta, points);
   let area = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const [ax, , az] = at(indices[i] as number);

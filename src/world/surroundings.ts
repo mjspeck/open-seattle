@@ -7,10 +7,8 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
-  Group,
   Mesh,
   MeshLambertMaterial,
-  Sphere,
   SRGBColorSpace,
   Vector3,
 } from "three";
@@ -35,9 +33,6 @@ const REFRACTION = 0.13;
 /** Metres that the curve of the Earth hides of a thing this far from the Market. */
 export const drop = (distance: number): number =>
   (distance * distance * (1 - REFRACTION)) / (2 * EARTH_RADIUS);
-
-/** The land drawn in pieces, so that what is behind the viewer is not drawn. */
-const SECTORS = 8;
 
 interface Points {
   position: Float32Array;
@@ -116,17 +111,13 @@ export function surroundingPoints(
   return { position, surface, edge: edge.length };
 }
 
-/** Triangles of each sector: a stitch from the edge to the first ring, then ring to ring. */
+/** Triangles: a stitch from the edge to the first ring, then ring to ring, all facing up. */
 export function surroundingIndices(
   { azimuths, rings }: SurroundingsMeta,
   { position, edge }: Points & { edge: number },
-): number[][] {
-  const sectors: number[][] = Array.from({ length: SECTORS }, () => []);
+): number[] {
+  const indices: number[] = [];
   const turn = 2 * Math.PI;
-  const sectorOf = (bearing: number): number[] =>
-    sectors[
-      Math.min(Math.floor((bearing / turn) * SECTORS), SECTORS - 1)
-    ] as [];
   const angle = (i: number): number =>
     i < edge
       ? bearingOf(position[i * 3] as number, position[i * 3 + 2] as number)
@@ -141,11 +132,11 @@ export function surroundingIndices(
     const inner = a % edge;
     const outer = edge + (b % azimuths);
     if (b >= azimuths || (a < edge && nextA <= nextB)) {
-      sectorOf((b * turn) / azimuths).push(inner, (a + 1) % edge, outer);
+      indices.push(inner, (a + 1) % edge, outer);
       a++;
     } else {
       const next = edge + ((b + 1) % azimuths);
-      sectorOf((b * turn) / azimuths).push(inner, next, outer);
+      indices.push(inner, next, outer);
       b++;
     }
   }
@@ -155,17 +146,10 @@ export function surroundingIndices(
     const far = near + azimuths;
     for (let i = 0; i < azimuths; i++) {
       const j = (i + 1) % azimuths;
-      sectorOf((i * turn) / azimuths).push(
-        near + i,
-        near + j,
-        far + i,
-        near + j,
-        far + j,
-        far + i,
-      );
+      indices.push(near + i, near + j, far + i, near + j, far + j, far + i);
     }
   }
-  return sectors;
+  return indices;
 }
 
 /** A colour as the shader source writes it, in linear light. */
@@ -327,42 +311,16 @@ export function buildSurroundings(
   outer: HeightGrid,
   seaLevel: number,
   haze: Color,
-): Group {
+): Mesh {
   const points = surroundingPoints(meta, heights, outer, seaLevel);
-  const sectors = surroundingIndices(meta, points);
-
-  const position = new BufferAttribute(points.position, 3);
-  const surface = new BufferAttribute(points.surface, 2);
-  // Normals from the whole mesh, so that no line shows where two sectors meet.
-  const whole = new BufferGeometry();
-  whole.setAttribute("position", position);
-  whole.setIndex(sectors.flat());
-  whole.computeVertexNormals();
-  const normal = whole.getAttribute("normal");
-
-  const material = landMaterial(haze);
-  const group = new Group();
-  group.name = "surroundings";
-  const spot = new Vector3();
-  for (const indices of sectors) {
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", position);
-    geometry.setAttribute("normal", normal);
-    geometry.setAttribute("surface", surface);
-    geometry.setIndex(indices);
-    // three.js would bound the shared points of every sector, not this one's.
-    const centre = new Vector3();
-    for (const i of indices) centre.add(spot.fromBufferAttribute(position, i));
-    centre.divideScalar(indices.length);
-    let radius = 0;
-    for (const i of indices) {
-      spot.fromBufferAttribute(position, i);
-      radius = Math.max(radius, centre.distanceTo(spot));
-    }
-    geometry.boundingSphere = new Sphere(centre, radius);
-    group.add(new Mesh(geometry, material));
-  }
-  return group;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(points.position, 3));
+  geometry.setAttribute("surface", new BufferAttribute(points.surface, 2));
+  geometry.setIndex(surroundingIndices(meta, points));
+  geometry.computeVertexNormals();
+  const mesh = new Mesh(geometry, landMaterial(haze));
+  mesh.name = "surroundings";
+  return mesh;
 }
 
 export async function loadSurroundings(
@@ -370,7 +328,7 @@ export async function loadSurroundings(
   outer: HeightGrid,
   seaLevel: number,
   haze: Color,
-): Promise<Group> {
+): Promise<Mesh> {
   const get = async (name: string): Promise<Response> => {
     const response = await fetch(`${dataUrl}${name}`);
     if (!response.ok) throw new Error(`Could not load ${name}.`);
