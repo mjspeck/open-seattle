@@ -19,6 +19,8 @@ import {
   Mesh,
   MeshLambertMaterial,
   Quaternion,
+  ShapeUtils,
+  Vector2,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -192,13 +194,20 @@ function slab(
   thickness: number,
 ): BufferGeometry {
   const positions: number[] = [];
-  const [first, ...rest] = outline as [[number, number], ...[number, number][]];
-  // The outline runs clockwise in (x, z), so these faces look up and out.
-  for (let i = 0; i + 1 < rest.length; i++) {
-    const b = rest[i] as [number, number];
-    const c = rest[i + 1] as [number, number];
-    positions.push(first[0], top, first[1], c[0], top, c[1], b[0], top, b[1]);
+  const corners = outline.map(([x, z]) => new Vector2(x, z));
+  for (const face of ShapeUtils.triangulateShape(corners, [])) {
+    let [a, b, c] = face.map((i) => corners[i] as Vector2) as [
+      Vector2,
+      Vector2,
+      Vector2,
+    ];
+    // Seen from above, a front face must run this way round in (x, z).
+    if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0) {
+      [b, c] = [c, b];
+    }
+    positions.push(a.x, top, a.y, b.x, top, b.y, c.x, top, c.y);
   }
+  // The outline runs clockwise in (x, z), so the sides look out.
   outline.forEach(([x1, z1], i) => {
     const [x2, z2] = outline[(i + 1) % outline.length] as [number, number];
     const low = top - thickness;
@@ -343,6 +352,8 @@ export function buildGreatWheel(groundAt: PartContext["groundAt"]): WorldPart {
   return {
     object,
     walls,
+    surfaceAt: (x, z, maxY) =>
+      WHEEL.deck <= maxY && inside(DECK, x, z) ? WHEEL.deck : null,
     update(seconds) {
       angle = (angle + seconds * SPEED) % (Math.PI * 2);
       place();

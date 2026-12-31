@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Box3, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import { Box3, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from "three";
 import type { BuildingRecord } from "../src/world/buildings.ts";
 import { buildGreatWheel, SPEED, WHEEL } from "../src/world/great-wheel.ts";
 import type { WorldPart } from "../src/world/part.ts";
@@ -47,6 +47,20 @@ test("42 gondolas go round in the wheel's plane, above the deck", () => {
     const was = (before[i] as Vector3).clone().sub(hub);
     assert.ok(Math.abs(from.angleTo(was) - 10 * SPEED) < 0.001);
   });
+});
+
+test("the deck can be stood on, and stops at its notched north edge", () => {
+  const part = build();
+  assert.equal(part.surfaceAt?.(-95, 230, 6), WHEEL.deck);
+  assert.equal(part.surfaceAt?.(-95, 230, 5), null);
+  // (-70, 213) lies in the notch: nothing to stand on and nothing drawn there.
+  assert.equal(part.surfaceAt?.(-70, 213, 6), null);
+  const down = new Raycaster(new Vector3(-70, 8, 213), new Vector3(0, -1, 0));
+  part.object.updateMatrixWorld(true);
+  assert.equal(down.intersectObject(part.object).length, 0);
+  down.ray.origin.set(-95, 8, 230);
+  const [hit] = down.intersectObject(part.object);
+  assert.ok(hit && Math.abs(hit.point.y - WHEEL.deck) < 0.01);
 });
 
 test("the block the lidar made of the wheel is gone, and the pier shed is not", () => {
