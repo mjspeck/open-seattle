@@ -48,7 +48,7 @@ const WALK = 0.18;
  * Radians from the game's x axis to Pike Place, read from the baked brick outline. The paving
  * patterns lie along it, as the downtown streets nearly do.
  */
-const BEARING = 0.75;
+export const BEARING = 0.75;
 /** Metres of pale kerb stone along the road's edge. An estimate. */
 const CURB = 0.2;
 
@@ -130,7 +130,7 @@ const tint = ([r, g, b]: Vec, by: number): Vec => [r + by, g + by, b + by];
 
 /** Metres of street that one repeat of each pattern covers. */
 const BRICK_TILE = 3.2;
-const WALK_TILE = 6;
+export const WALK_TILE = 6;
 const ROAD_TILE = 4;
 
 /**
@@ -155,14 +155,16 @@ function brickTexture(): DataTexture {
   });
 }
 
+export const WALK_COLOUR: Vec = [168, 164, 155];
+
 /** Concrete in slabs 1.5 m square with scored joints. The slab size is an estimate. */
-function walkTexture(): DataTexture {
+export function walkTexture(): DataTexture {
   return pattern(512, (x, y) => {
     const grain = (scatter(x, y) - 0.5) * 14;
     const patch = (scatter(x >> 4, y >> 4) - 0.5) * 6;
     const slab = (scatter(x >> 7, y >> 7) - 0.5) * 10;
     const joint = x % 128 < 2 || y % 128 < 2 ? -42 : 0;
-    return tint([168, 164, 155], grain + patch + slab + joint);
+    return tint(WALK_COLOUR, grain + patch + slab + joint);
   });
 }
 
