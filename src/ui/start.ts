@@ -14,7 +14,7 @@ const CARD = `
     <dt>F or Drone</dt><dd>take off and land</dd>
     <dt>In the drone</dt><dd>W A S D fly level, Space or E up, Q or X down, Shift much faster</dd>
     <dt>R</dt><dd>back to the start</dd>
-    <dt>M or Map</dt><dd>open the map, or click the corner map. Pick a spot, then Go here. M or Esc closes it</dd>
+    <dt>M or Map</dt><dd>open the map, or click the corner map. Pick a spot or search for a place, street or corner such as 1st and Pike, then Go here. M or Esc closes it</dd>
     <dt>Touch</dt><dd>left thumb moves, drag elsewhere to look, Up and Down buttons in the drone</dd>
   </dl>
   <p>The address bar holds a link to where you stand.</p>

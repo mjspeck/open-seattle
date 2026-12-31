@@ -7,6 +7,9 @@ import {
   paintVisitor,
   type Segment,
 } from "./draw.ts";
+import type { Target } from "./go.ts";
+import type { Result } from "./search.ts";
+import { createSearchBox } from "./search-box.ts";
 import {
   clampView,
   type MapView,
@@ -25,16 +28,12 @@ const SLOP = 8;
 const KEY_PAN = 60;
 const ZOOM_STEP = 1.5;
 
-export interface Spot {
-  x: number;
-  z: number;
-}
-
 export function createFullMap(options: {
   art: Art;
   lines: Map<string, Segment[]>;
+  search(query: string): Result[];
   onOpen(open: boolean): void;
-  onGo(spot: Spot): void;
+  onGo(target: Target): void;
 }) {
   const { limits } = CITY;
   const dialog = document.createElement("dialog");
@@ -59,7 +58,7 @@ export function createFullMap(options: {
 
   const view: MapView = { x: 0, z: 0, scale: 1, width: 1, height: 1 };
   const visitor = { x: 0, z: 0, yaw: 0 };
-  let pin: Spot | null = null;
+  let pin: Target | null = null;
   let ratio = 1;
   let waiting = false;
 
@@ -103,7 +102,7 @@ export function createFullMap(options: {
   };
   new ResizeObserver(resize).observe(canvas);
 
-  const drop = (spot: Spot | null): void => {
+  const drop = (spot: Target | null): void => {
     pin = spot;
     go.hidden = !spot;
     said.textContent = spot ? "Pin placed. Go here is ready." : "";
@@ -114,6 +113,16 @@ export function createFullMap(options: {
     zoomAt(view, at ?? [view.width / 2, view.height / 2], factor, limits);
     redraw();
   };
+
+  const searchBox = createSearchBox(options.search, (result) => {
+    view.x = result.x;
+    view.z = result.z;
+    view.scale = Math.min(view.width, view.height) / FIRST_SPAN;
+    clampView(view, limits);
+    drop(result);
+    go.focus();
+  });
+  dialog.prepend(searchBox.element);
 
   const close = (): void => dialog.close();
   dialog.addEventListener("close", () => {
@@ -179,6 +188,7 @@ export function createFullMap(options: {
   dialog.addEventListener(
     "wheel",
     (event) => {
+      if (event.target !== canvas) return;
       event.preventDefault();
       const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1;
       // A pinch on a trackpad arrives as a wheel with Control held, in small steps.
@@ -218,6 +228,7 @@ export function createFullMap(options: {
       view.width = canvas.clientWidth;
       view.height = canvas.clientHeight;
       view.scale = Math.min(view.width, view.height) / FIRST_SPAN;
+      searchBox.clear();
       drop(null);
       resize();
     },

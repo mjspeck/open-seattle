@@ -265,6 +265,7 @@ export function paintLabels(
 
   context.font = "700 14px system-ui, sans-serif";
   for (const place of CITY.places) {
+    if (!place.label) continue;
     const [x, y] = toScreen(view, place.x, place.z);
     const w = context.measureText(place.name).width;
     context.beginPath();

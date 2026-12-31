@@ -6,14 +6,16 @@ import type { StreetData } from "../world/streets.ts";
 import { createCorner } from "./corner.ts";
 import { buildArt, namedRuns } from "./draw.ts";
 import { type Footprint, footprints } from "./features.ts";
-import { createFullMap, type Spot } from "./full.ts";
+import { createFullMap } from "./full.ts";
+import type { Target } from "./go.ts";
+import { createSearch } from "./search.ts";
 
 export async function createMap(options: {
   dataUrl: string;
   heightAt(x: number, z: number): number;
   seaLevel: number;
   onOpen(open: boolean): void;
-  onGo(spot: Spot, buildings: readonly Footprint[]): void;
+  onGo(target: Target, buildings: readonly Footprint[]): void;
 }) {
   const get = async <T>(name: string): Promise<T> => {
     const response = await fetch(`${options.dataUrl}${name}`);
@@ -35,8 +37,9 @@ export async function createMap(options: {
   const full = createFullMap({
     art,
     lines: namedRuns(streets),
+    search: createSearch(streets),
     onOpen: options.onOpen,
-    onGo: (spot) => options.onGo(spot, buildings),
+    onGo: (target) => options.onGo(target, buildings),
   });
   const corner = createCorner(art, full.open);
 
@@ -45,6 +48,8 @@ export async function createMap(options: {
   window.addEventListener("keydown", (event) => {
     if (hidden || event.repeat || event.code !== "KeyM") return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // An M typed into the search box is a letter.
+    if (event.target instanceof HTMLInputElement) return;
     if (full.isOpen) full.close();
     else full.open();
   });
