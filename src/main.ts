@@ -8,11 +8,12 @@ import { hashFromStance, stanceFromHash } from "./movement/link.ts";
 import { aim } from "./movement/view.ts";
 import { EYE, type Land, Walker } from "./movement/walker.ts";
 import { Walls } from "./movement/walls.ts";
-import { createStage } from "./scene.ts";
+import { createStage, HAZE } from "./scene.ts";
 import { createScreen } from "./ui/start.ts";
 import { loadGround } from "./world/ground.ts";
 import type { PartContext } from "./world/part.ts";
 import { PARTS } from "./world/parts.ts";
+import { loadSurroundings } from "./world/surroundings.ts";
 
 const stage = createStage(document.body);
 const { renderer, scene, camera } = stage;
@@ -132,6 +133,7 @@ function fly(): void {
 
 const timer = new Timer();
 let sinceLink = 0;
+let askedForDistance = false;
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   // A hidden tab comes back with one long frame.
@@ -167,5 +169,14 @@ renderer.setAnimationLoop((time) => {
     sinceLink = 0;
     publish();
   }
-  renderer.render(scene, camera);
+  stage.render();
+
+  // Only after the first view, so that the walk starts no later for the mountains.
+  if (!askedForDistance) {
+    askedForDistance = true;
+    loadSurroundings(dataUrl, ground.outer, ground.seaLevel, HAZE).then(
+      (land) => stage.distant.add(land),
+      (error) => console.error(error),
+    );
+  }
 });
