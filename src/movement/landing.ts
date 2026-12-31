@@ -121,13 +121,14 @@ function leadsHome(
 
 /**
  * Stands the walker on the ground or the surface under `from`, or as near to it as is safe.
- * Falls back to the start.
+ * Falls back to the start. `accept` may turn a spot down for reasons of its own.
  */
 export function landWalker(
   walker: Walker,
   walls: Walls,
   from: Spot,
   start: { x: number; z: number },
+  accept: (spot: Spot) => boolean = () => true,
 ): void {
   let known = memory.get(walker);
   if (!known) {
@@ -147,7 +148,7 @@ export function landWalker(
     const spot = { x, y: walker.y, z };
     const clear = walls.push(x, z, RADIUS, spot.y + STEP, spot.y + HEIGHT);
     if (clear.x !== x || clear.z !== z) return;
-    if (!leadsHome(walker, walls, spot, known)) return;
+    if (!accept(spot) || !leadsHome(walker, walls, spot, known)) return;
     best = spot;
     score = away;
   };

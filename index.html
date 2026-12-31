@@ -22,9 +22,12 @@
       }
       nav {
         position: fixed;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: calc(100% - 24px);
         right: calc(12px + env(safe-area-inset-right));
         bottom: calc(12px + env(safe-area-inset-bottom));
-        display: flex;
         gap: 8px;
       }
       nav button {
@@ -86,6 +89,90 @@
         margin-bottom: 0;
         font-size: 12px;
       }
+      #corner {
+        position: fixed;
+        top: calc(12px + env(safe-area-inset-top));
+        right: calc(12px + env(safe-area-inset-right));
+        width: clamp(128px, 24vmin, 184px);
+        aspect-ratio: 1;
+        padding: 0;
+        border: 3px solid rgb(255 255 255 / 85%);
+        border-radius: 50%;
+        overflow: hidden;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #corner canvas {
+        width: 100%;
+        height: 100%;
+      }
+      #map {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+      }
+      #map canvas {
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      #map canvas:focus-visible {
+        outline: 3px solid #1f5f7a;
+        outline-offset: -3px;
+      }
+      #map button {
+        position: fixed;
+        min-width: 44px;
+        min-height: 44px;
+        border: 0;
+        border-radius: 999px;
+        background: #fff;
+        color: #16222c;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        font: 600 18px/1 system-ui, sans-serif;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #map .close {
+        top: calc(12px + env(safe-area-inset-top));
+        right: calc(12px + env(safe-area-inset-right));
+      }
+      #map .zoom button {
+        right: calc(12px + env(safe-area-inset-right));
+      }
+      #map .in {
+        bottom: calc(68px + env(safe-area-inset-bottom));
+      }
+      #map .out {
+        bottom: calc(12px + env(safe-area-inset-bottom));
+      }
+      #map .go {
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0 24px;
+        background: #1f5f7a;
+        color: #fff;
+      }
+      #map .said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      #map[open] {
+        display: block;
+      }
+      #map button[hidden],
+      #corner[hidden],
       #start[hidden],
       nav[hidden] {
         display: none;

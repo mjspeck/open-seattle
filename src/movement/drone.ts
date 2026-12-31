@@ -28,7 +28,7 @@ export class Drone {
   private vx = 0;
   private vy = 0;
   private vz = 0;
-  private readonly land: Land;
+  readonly land: Land;
 
   constructor(land: Land) {
     this.land = land;

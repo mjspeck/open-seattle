@@ -14,6 +14,7 @@ const CARD = `
     <dt>F or Drone</dt><dd>take off and land</dd>
     <dt>In the drone</dt><dd>W A S D fly level, Space or E up, Q or X down, Shift much faster</dd>
     <dt>R</dt><dd>back to the start</dd>
+    <dt>M or Map</dt><dd>open the map, or click the corner map. Pick a spot, then Go here. M or Esc closes it</dd>
     <dt>Touch</dt><dd>left thumb moves, drag elsewhere to look, Up and Down buttons in the drone</dd>
   </dl>
   <p>The address bar holds a link to where you stand.</p>
@@ -26,6 +27,7 @@ export function createScreen(options: {
   onOpen(open: boolean): void;
   onTap(code: string): void;
   onHold(code: string, down: boolean): void;
+  onMap(): void;
 }): { setFlying(flying: boolean): void } {
   const screen = document.createElement("div");
   screen.id = "start";
@@ -64,6 +66,7 @@ export function createScreen(options: {
   ];
   const inAir = [holding("Up", "KeyE"), holding("Down", "KeyQ")];
   const drone = button("Drone", () => options.onTap("KeyF"));
+  button("Map", options.onMap);
   button("Help", () => show(true));
   const setFlying = (flying: boolean): void => {
     for (const element of onFoot) element.hidden = flying;
