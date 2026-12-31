@@ -58,7 +58,7 @@ export function createInput(canvas: HTMLCanvasElement) {
 
   canvas.style.touchAction = "none";
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-  canvas.addEventListener("pointerdown", (event) => {
+  const press = (event: PointerEvent): void => {
     if (!enabled) return;
     const { clientX: x, clientY: y, pointerType } = event;
     const onStick =
@@ -70,7 +70,8 @@ export function createInput(canvas: HTMLCanvasElement) {
       // Refused in some browsers and frames; dragging still turns the view.
       Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
     }
-  });
+  };
+  canvas.addEventListener("pointerdown", press);
   window.addEventListener("pointermove", (event) => {
     if (!enabled) return;
     if (document.pointerLockElement === canvas) {
@@ -105,6 +106,18 @@ export function createInput(canvas: HTMLCanvasElement) {
     codes.some((code) => keys.has(code) || hit.has(code)) ? 1 : 0;
 
   return {
+    /**
+     * Lets a thumb on something drawn over the view move and look as on the view itself. A tap
+     * still clicks it; a drag does not.
+     */
+    touchThrough(element: HTMLElement): void {
+      element.addEventListener("contextmenu", (event) =>
+        event.preventDefault(),
+      );
+      element.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "touch") press(event);
+      });
+    },
     setEnabled(value: boolean): void {
       enabled = value;
       clear();

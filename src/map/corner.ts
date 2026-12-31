@@ -37,7 +37,7 @@ export function createCorner(art: Art, onPick: () => void) {
     button.blur();
     onPick();
   });
-  document.body.append(button);
+  document.getElementById("dock")?.append(button);
   const context = canvas.getContext("2d");
   const north = gridCorrection(CITY.origin.lon) * (Math.PI / 180);
 

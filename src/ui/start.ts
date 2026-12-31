@@ -76,7 +76,8 @@ export function createScreen(options: {
   setFlying(false);
 
   screen.querySelector("button")?.addEventListener("click", () => show(false));
-  document.body.append(screen, buttons);
+  document.body.append(screen);
+  document.getElementById("dock")?.append(buttons);
   show(true);
   return { setFlying };
 }

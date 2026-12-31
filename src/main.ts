@@ -65,6 +65,7 @@ const map = await createMap({
     publish();
   },
 });
+input.touchThrough(map.corner);
 const screen = createScreen({
   onOpen: (open) => {
     input.setEnabled(!open);
