@@ -73,6 +73,8 @@ const WOOD = 0x7a5536;
 const RED = 0xa72a22;
 const WHITE = 0xeeeae0;
 const SHADE = 0x24262a;
+/** Weathered tar, the first of the roof greys in buildings.ts. */
+const ROOF = 0x6f6d69;
 const PRODUCE = [
   0xc4231c, 0xe8741a, 0xf0c419, 0x4f8f2f, 0x8a1f4d, 0x9cc23c, 0x6b2b6e,
 ];
@@ -414,7 +416,7 @@ function mainArcade(build: Build, floor: (s: number) => number): void {
     post(build, at(s0 + bay, 0.3), floor(s0 + bay) - 0.1, y + CEILING - 0.2);
     batch.add(GREEN, block(s, 0.25, y + CEILING, long, 0.4, 0.22));
     batch.add(CREAM, block(s, 3.5, y + CEILING + 0.12, long, 0.14, 7), 0.45);
-    batch.add(SHADE, block(s, 3.55, roof, long, 0.12, 7.3), 0);
+    batch.add(ROOF, block(s, 3.55, roof, long, 0.12, 7.3), 0);
     batch.add(DARK_GREEN, block(s, 0, roof + 0.02, long, 0.18, 0.2), 0.1);
     if (high) {
       // A cream band with a row of small-paned windows, under the roof's edge.
@@ -557,7 +559,7 @@ function cornerHall(build: Build, floor: number): number[] {
   const ceiling = floor + CEILING;
   const top = floor + LOW_ROOF;
   batch.add(CREAM, geometryOf(slab(CORNER, () => ceiling, false)), 0.45);
-  batch.add(SHADE, geometryOf(slab(CORNER, () => top)), 0);
+  batch.add(ROOF, geometryOf(slab(CORNER, () => top)), 0);
   const open = CORNER.slice(0, 6);
   batch.add(
     GREEN,
