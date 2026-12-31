@@ -286,7 +286,7 @@ const FACADE = `#include <color_fragment>
     float y = up / ${metres(STOREY)};
     float wy = fwidth(vFacade.w) / ${metres(STOREY)} + 1e-4;
     // Whole windows only: clear of the shop fronts below and of the cornice above.
-    bool storey = column >= 0.0 && above >= 0.0 && h >= ${metres(SHOPFRONT)}
+    bool storey = column >= 0.0 && above >= 0.0 && h - up >= ${metres(SHOPFRONT - 0.5)}
       && d - (${metres(STOREY)} - up) >= 0.35;
     float far = clamp(max(wx, wy) * 2.5 - 0.3, 0.0, 1.0);
     float shade = fract(sin(bay * 12.9898 + row * 78.233) * 43758.5453);

@@ -221,36 +221,46 @@ function curbFaces(lines: Point[][], groundAt: Lift): number[] {
   return out;
 }
 
-/** The kerb stones: each curb line moved a little onto its sidewalk. */
+/**
+ * The kerb stones: each curb line moved a little onto its sidewalk. The side is asked every few
+ * metres, since a long segment can run past the end of its sidewalk; with none, there is no stone.
+ */
 function curbTops(
   lines: Point[][],
   onSidewalk: (x: number, z: number) => boolean,
 ): Point[][] {
-  return lines.flatMap((line) =>
-    line.slice(1).flatMap((end, i): Point[][] => {
-      const [ax, az] = line[i] as Point;
-      const [bx, bz] = end;
+  const stones: Point[][] = [];
+  for (const line of lines) {
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1] as Point;
+      const [bx, bz] = line[i] as Point;
       const length = Math.hypot(bx - ax, bz - az) || 1;
-      let sx = (-(bz - az) / length) * (CURB / 2);
-      let sz = ((bx - ax) / length) * (CURB / 2);
-      const mx = (ax + bx) / 2;
-      const mz = (az + bz) / 2;
-      const here = onSidewalk(mx + sx, mz + sz);
-      const there = onSidewalk(mx - sx, mz - sz);
-      if (there && !here) {
-        sx = -sx;
-        sz = -sz;
-      } else if (!here && !there) {
-        return [];
-      }
-      return [
-        [
-          [ax + sx, az + sz],
-          [bx + sx, bz + sz],
-        ],
+      const sx = (-(bz - az) / length) * (CURB / 2);
+      const sz = ((bx - ax) / length) * (CURB / 2);
+      const pieces = Math.ceil(length / 2) || 1;
+      const along = (t: number, side: number): Point => [
+        ax + (bx - ax) * t + sx * side,
+        az + (bz - az) * t + sz * side,
       ];
-    }),
-  );
+      // Pieces on the same side are joined into one stone.
+      let from = 0;
+      let side = 0;
+      for (let piece = 0; piece <= pieces; piece++) {
+        let next = 0;
+        if (piece < pieces) {
+          const t = (piece + 0.5) / pieces;
+          if (onSidewalk(...along(t, 1))) next = 1;
+          else if (onSidewalk(...along(t, -1))) next = -1;
+        }
+        if (next === side) continue;
+        const t = piece / pieces;
+        if (side) stones.push([along(from, side), along(t, side)]);
+        from = t;
+        side = next;
+      }
+    }
+  }
+  return stones;
 }
 
 /** A box standing on a four-cornered footprint, without its underside. */
