@@ -167,8 +167,8 @@ function legs(body: Builder, side: 1 | -1): void {
   const foot: Joint = side > 0 ? "footL" : "footR";
   const x = side * 0.092;
   body.loft("y", [
-    [x * 0.9, 0.95, -0.005, 0.078, 0.09, ["hips", thigh, 0.3], JEANS],
-    [x, 0.86, -0.005, 0.082, 0.09, ["hips", thigh, 0.75], JEANS],
+    [x * 0.9, 0.95, -0.005, 0.064, 0.09, ["hips", thigh, 0.3], JEANS],
+    [x, 0.86, -0.005, 0.072, 0.09, ["hips", thigh, 0.75], JEANS],
     [x, 0.74, 0, 0.072, 0.078, thigh, JEANS],
     [x, 0.57, 0, 0.058, 0.062, thigh, JEANS],
     [x, 0.495, 0.004, 0.056, 0.06, [thigh, shin, 0.5], JEANS],
@@ -262,15 +262,17 @@ function torso(body: Builder): void {
     ],
     16,
   );
-  // The zip.
+  // The zip, just proud of the jacket.
   body.loft(
     "y",
     [
-      [0, 0.94, 0.114, 0.008, 0.006, "hips", DARK],
-      [0, 1.05, 0.105, 0.008, 0.006, "spine", DARK],
-      [0, 1.27, 0.131, 0.008, 0.006, "chest", DARK],
-      [0, 1.42, 0.098, 0.008, 0.006, "chest", DARK],
-      [0, 1.49, 0.067, 0.008, 0.006, "chest", DARK],
+      [0, 0.935, 0.119, 0.007, 0.005, "hips", DARK],
+      [0, 1.04, 0.111, 0.007, 0.005, "spine", DARK],
+      [0, 1.14, 0.119, 0.007, 0.005, "spine", DARK],
+      [0, 1.27, 0.137, 0.007, 0.005, "chest", DARK],
+      [0, 1.38, 0.119, 0.007, 0.005, "chest", DARK],
+      [0, 1.44, 0.093, 0.007, 0.005, "chest", DARK],
+      [0, 1.485, 0.07, 0.007, 0.005, "chest", DARK],
     ],
     6,
   );
