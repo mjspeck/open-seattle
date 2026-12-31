@@ -36,6 +36,21 @@ ESTIMATED_HEIGHT = 4.0  # metres, a guess for one low storey
 SINK = 0.5  # metres the walls reach below the lowest ground
 SLICE = 8.0  # metres of arcade under one floor height
 SLIVER = 1.0  # square metres; smaller scraps of a cut are dropped
+# Buildings the City's outlines lack, as (id, local (x, z) metres), traced by hand
+# from the 2021 lidar. The ids are ours, far below the City's OUTLINE_IDs, and picked
+# so that src/world/buildings.ts paints both roof levels brick, as photos show it.
+# This is the Triangle Building between Pike Place and Post Alley, in two roof levels;
+# its alley wall stops at the City's edge of the alley.
+ADDED = [
+    (9000002, [(-5.1, -129.8), (8.2, -137.3), (17.3, -121.9), (8.6, -116.9)]),
+    (9000014, [(8.6, -116.9), (17.3, -121.9), (30.9, -98.8), (28.8, -97.8)]),
+]
+# City outlines that are not buildings: another part of the world draws them.
+REPLACED = {
+    # The boarding canopy of the Great Wheel on Pier 57. The lidar's points on the wheel
+    # above it baked as a 35 m block; src/world/great-wheel.ts draws both.
+    1270159237,
+}
 # A narrow canopy at the foot of Pike Street, as local (x, z) metres. Its roof is open
 # underneath, and walls to the ground would hide the market sign, so it is left out.
 CANOPY = [(70.0, -36.2), (103.0, -57.0), (108.0, -53.0), (77.5, -33.9), (74.0, -35.0)]
@@ -207,7 +222,10 @@ def bake() -> list[dict]:
     if street.distance(arcade.centroid) < edge.distance(arcade.centroid):
         street = edge.parallel_offset(STREET_OUT, "left")
 
-    buildings = []
+    features = [f for f in features if f["properties"]["OUTLINE_ID"] not in REPLACED]
+    buildings = [
+        record(name, on_map(points), roof_points, ground) for name, points in ADDED
+    ]
     for feature in sorted(features, key=lambda f: f["properties"]["OUTLINE_ID"]):
         geometry = shape(feature["geometry"]).difference(canopy)
         for outline in getattr(geometry, "geoms", [geometry]):

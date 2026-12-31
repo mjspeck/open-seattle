@@ -1,4 +1,5 @@
 import { loadBuildings } from "./buildings.ts";
+import { loadGreatWheel } from "./great-wheel.ts";
 import { loadMarketArcade } from "./market-arcade.ts";
 import { loadMarketSign } from "./market-sign.ts";
 import type { PartContext, WorldPart } from "./part.ts";
@@ -14,4 +15,5 @@ export const PARTS: PartLoader[] = [
   loadMarketArcade,
   loadMarketSign,
   loadTrees,
+  loadGreatWheel,
 ];
