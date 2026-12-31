@@ -1,6 +1,6 @@
 import { Timer, Vector3 } from "three";
 import { CITY } from "./city.ts";
-import { goInDrone, goOnFoot } from "./map/go.ts";
+import { goHere } from "./map/go.ts";
 import { createMap } from "./map/map.ts";
 import { Drone } from "./movement/drone.ts";
 import { createFigure } from "./movement/figure.ts";
@@ -59,13 +59,9 @@ const map = await createMap({
   heightAt: ground.heightAt,
   seaLevel: ground.seaLevel,
   onOpen: (open) => input.setEnabled(!open),
-  onGo: ({ x, z }, buildings) => {
-    if (flying) {
-      goInDrone(drone, buildings, x, z);
-    } else {
-      goOnFoot(walker, walls, buildings, x, z);
-      pitch = 0;
-    }
+  onGo: (target, buildings) => {
+    yaw = goHere({ walker, walls, drone }, buildings, flying, target) ?? yaw;
+    if (!flying) pitch = 0;
     publish();
   },
 });

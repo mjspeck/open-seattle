@@ -55,6 +55,34 @@ export function goOnFoot(
   );
 }
 
+/** Where to go from a choice on the map. */
+export interface Target {
+  x: number;
+  z: number;
+  /** Set where one should stand somewhere else, to see what is at `x, z`. */
+  stand?: { x: number; z: number };
+  /** What to face on arrival. With a `stand`, `x, z` is faced unless this says otherwise. */
+  toward?: { x: number; z: number };
+}
+
+/**
+ * Puts the visitor at a target, on foot or in the drone. Returns the yaw to face on arrival, or
+ * null to keep the one they have.
+ */
+export function goHere(
+  { walker, walls, drone }: { walker: Walker; walls: Walls; drone: Drone },
+  buildings: readonly Footprint[],
+  flying: boolean,
+  target: Target,
+): number | null {
+  const to = target.stand ?? target;
+  if (flying) goInDrone(drone, buildings, to.x, to.z);
+  else goOnFoot(walker, walls, buildings, to.x, to.z);
+  const look = target.toward ?? (target.stand ? target : null);
+  const at = flying ? drone : walker;
+  return look ? Math.atan2(look.x - at.x, at.z - look.z) : null;
+}
+
 /** Flies the drone to a spot at the height it has, or just over the roof there. */
 export function goInDrone(
   drone: Drone,

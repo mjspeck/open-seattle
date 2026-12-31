@@ -12,15 +12,45 @@
   "places": [
     {
       "name": "Pike Place Market",
+      "aliases": ["Pike Market", "Public Market"],
+      "label": true,
       "x": 41,
       "z": -61,
+      "toward": { "x": 26, "z": -75 },
       "source": "Middle of the Main Arcade, from ARCADE in pipeline/buildings.py (City building outlines)"
     },
     {
+      "name": "Market sign",
+      "aliases": ["Public Market Center sign", "Market clock"],
+      "x": 63.5,
+      "z": -31.3,
+      "stand": { "x": 94.5, "z": -49.9 },
+      "source": "SIGN in src/world/market-sign.ts (USGS point cloud). One stands at the game's start, which looks at it"
+    },
+    {
       "name": "Great Wheel",
+      "aliases": ["Seattle Great Wheel", "Ferris wheel"],
+      "label": true,
       "x": -78.4,
       "z": 232.9,
+      "stand": { "x": -5, "z": 190 },
       "source": "Hub of the wheel, from src/world/great-wheel.ts (USGS point cloud)"
+    },
+    {
+      "name": "Rachel the pig",
+      "aliases": ["Pig"],
+      "x": 70.5,
+      "z": -36.6,
+      "stand": { "x": 73.9, "z": -40.3 },
+      "source": "Estimate: where src/world/market-arcade.ts puts the pig, by eye from photos"
+    },
+    {
+      "name": "Pike Street Hillclimb",
+      "aliases": ["Hillclimb", "Pike Hill Climb"],
+      "x": -18.8,
+      "z": 20.7,
+      "toward": { "x": 14.4, "z": 1.8 },
+      "source": "Between the flights STW-498 and STW-500 (City of Seattle Stairways)"
     }
   ],
   "carriedStreets": {
