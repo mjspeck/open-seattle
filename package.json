@@ -14,8 +14,9 @@
     "format": "biome check --write .",
     "test": "node --test \"test/**/*.test.ts\"",
     "dev": "vite",
-    "build": "vite build && node tools/check-size.ts",
-    "cities": "node tools/refresh-cities.ts"
+    "build": "vite build && node tools/copy-changelog.ts && node tools/check-size.ts",
+    "cities": "node tools/refresh-cities.ts",
+    "changelog": "node tools/changelog.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

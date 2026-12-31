@@ -9,6 +9,13 @@
   },
   "limits": { "minX": -400, "maxX": 400, "minZ": -440, "maxZ": 440 },
   "start": { "lat": 47.608719, "lon": -122.340263, "heading": 238 },
+  "regions": [
+    {
+      "name": "Pike Place Market and the waterfront",
+      "aliases": ["Pike Place", "waterfront"],
+      "source": "docs/PLAN.md first area"
+    }
+  ],
   "places": [
     {
       "name": "Pike Place Market",

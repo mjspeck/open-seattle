@@ -4,6 +4,8 @@ Open Seattle will be a 3D Seattle that you can walk around in, in a web browser.
 
 **Status: just started.** You can walk, run and jump on the ground around Pike Place Market, see the Olympics and the Cascades beyond it, and share a link to where you stand.
 
+New landmarks and walkable regions are listed in the [changelog](CHANGELOG.md).
+
 ## How to help
 
 - **You know a street, a stairway or a building.** Open an [issue](https://github.com/mjspeck/open-seattle/issues) and tell us what a visitor must see there, and how you know.
