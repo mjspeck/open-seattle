@@ -1,11 +1,15 @@
 """Bakes the ground: USGS 3DEP 1 m heights to public/data/ground.bin and ground.json.
 
 Run with: uv run python -m pipeline.ground
+(after pipeline.streets, and pipeline.buildings_fetch for the lidar)
 
 There are two grids of heights in the game's local frame. The inner one covers
 the map limits at 2 m. The outer one reaches further at 8 m, so that the view
 past the limits keeps its hills. Heights are NAVD88, in whole centimetres,
 little-endian int16, row by row from north to south, each row from west to east.
+
+Where a street stands on a structure, the inner grid is lifted to it: see
+pipeline/street_deck.py.
 """
 
 import json
@@ -17,6 +21,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
 
 from pipeline.city import CITY, ROOT
+from pipeline.street_deck import hold_up, lidar
 
 PROJECT = "WA_KingCounty_2021_B21"
 SOURCE = (
@@ -112,7 +117,8 @@ def main() -> None:
     sources = [rasterio.open(raw / name) for name in TILES]
     limits = CITY["limits"]
     outer = sample(sources, OUTER, OUTER_STEP)
-    inner = stitch(sample(sources, limits, INNER_STEP), outer, limits)
+    inner = hold_up(sample(sources, limits, INNER_STEP), INNER_STEP, lidar())
+    inner = stitch(inner, outer, limits)
     data = ROOT / "public" / "data"
     (data / "ground.bin").write_bytes(centimetres(inner) + centimetres(outer))
     meta = {
