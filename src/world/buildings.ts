@@ -178,7 +178,9 @@ export function buildBuildings(
         const bays = length < 2.2 ? 0 : Math.max(1, Math.round(length / BAY));
         const floorOf = (from: number, to: number): number => {
           let highest = -Infinity;
-          for (const t of [from, (from + to) / 2, to]) {
+          const steps = Math.max(2, Math.ceil(((to - from) * length) / 0.5));
+          for (let step = 0; step <= steps; step++) {
+            const t = from + ((to - from) * step) / steps;
             const y = groundAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
             highest = Math.max(highest, y);
           }
@@ -278,12 +280,13 @@ const FACADE = `#include <color_fragment>
       paint *= 1.0 + (joint * 0.16 - 0.03) * (1.0 - smoothstep(0.012, 0.03, max(wh, wx * 3.0)));
     }
 
-    float row = floor(vFacade.w / ${metres(STOREY)});
-    float up = vFacade.w - row * ${metres(STOREY)};
+    float above = vFacade.w - ${metres(SHOPFRONT)};
+    float row = floor(above / ${metres(STOREY)});
+    float up = above - row * ${metres(STOREY)};
     float y = up / ${metres(STOREY)};
     float wy = fwidth(vFacade.w) / ${metres(STOREY)} + 1e-4;
     // Whole windows only: clear of the shop fronts below and of the cornice above.
-    bool storey = column >= 0.0 && h - up >= ${metres(SHOPFRONT - 0.3)}
+    bool storey = column >= 0.0 && above >= 0.0 && h >= ${metres(SHOPFRONT)}
       && d - (${metres(STOREY)} - up) >= 0.35;
     float far = clamp(max(wx, wy) * 2.5 - 0.3, 0.0, 1.0);
     float shade = fract(sin(bay * 12.9898 + row * 78.233) * 43758.5453);

@@ -225,19 +225,27 @@ function curbTops(
   onSidewalk: (x: number, z: number) => boolean,
 ): Point[][] {
   return lines.flatMap((line) =>
-    line.slice(1).map((end, i): Point[] => {
+    line.slice(1).flatMap((end, i): Point[][] => {
       const [ax, az] = line[i] as Point;
       const [bx, bz] = end;
       const length = Math.hypot(bx - ax, bz - az) || 1;
       let sx = (-(bz - az) / length) * (CURB / 2);
       let sz = ((bx - ax) / length) * (CURB / 2);
-      if (!onSidewalk((ax + bx) / 2 + sx * 3, (az + bz) / 2 + sz * 3)) {
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      const here = onSidewalk(mx + sx, mz + sz);
+      const there = onSidewalk(mx - sx, mz - sz);
+      if (there && !here) {
         sx = -sx;
         sz = -sz;
+      } else if (!here && !there) {
+        return [];
       }
       return [
-        [ax + sx, az + sz],
-        [bx + sx, bz + sz],
+        [
+          [ax + sx, az + sz],
+          [bx + sx, bz + sz],
+        ],
       ];
     }),
   );
