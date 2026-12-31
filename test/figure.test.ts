@@ -122,3 +122,33 @@ test("turns to face the way it goes", () => {
   const nose = one.body.getWorldDirection(new Vector3());
   assert.ok(nose.z < -0.99, `${nose.z}`);
 });
+
+test("tucks its feet up in a jump and stands on the ground again after it", () => {
+  const one = person();
+  one.step();
+  one.walker.grounded = false;
+  let ankles = 0;
+  for (let t = FRAME; t < 0.32; t += FRAME) {
+    one.walker.y = 6.1 * t - 9.5 * t * t;
+    one.figure.update(FRAME, Math.PI);
+    one.figure.object.updateMatrixWorld(true);
+    ankles =
+      Math.min(one.joint("footL").y, one.joint("footR").y) - one.walker.y;
+  }
+  // Standing, an ankle is 0.085 m up.
+  assert.ok(ankles > 0.16, `${ankles}`);
+  one.walker.grounded = true;
+  for (let i = 0; i < 90; i++) one.step();
+  assert.ok(Math.abs(one.extent().low) < 0.012, `${one.extent().low}`);
+});
+
+test("rests both soles along a slope", () => {
+  // Climbing 1 in 4 northwards.
+  const one = person((_x, z) => z / 4);
+  for (let i = 0; i < 90; i++) one.step();
+  for (const side of [1, -1]) {
+    const gap = one.joint(side > 0 ? "footL" : "footR");
+    const above = gap.y - gap.z / 4;
+    assert.ok(Math.abs(above - 0.085) < 0.02, `${above}`);
+  }
+});
