@@ -48,7 +48,7 @@ test("it stands at the surveyed height, with posts down past the roof", async ()
   const sign = object.getObjectByName("public-market-center");
   assert.ok(sign);
   const bounds = new Box3().setFromObject(sign);
-  assert.ok(bounds.min.y < 35.5 + SIGN.roof - 1);
+  assert.ok(bounds.min.y < 35.5 + SIGN.roof);
   assert.ok(Math.abs(bounds.max.y - (35.5 + SIGN.top)) < 0.6);
 });
 

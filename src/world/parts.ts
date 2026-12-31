@@ -1,4 +1,5 @@
 import { loadBuildings } from "./buildings.ts";
+import { loadMarketArcade } from "./market-arcade.ts";
 import { loadMarketSign } from "./market-sign.ts";
 import type { PartContext, WorldPart } from "./part.ts";
 import { loadStreets } from "./streets.ts";
@@ -10,6 +11,7 @@ export type PartLoader = (context: PartContext) => Promise<WorldPart>;
 export const PARTS: PartLoader[] = [
   loadStreets,
   loadBuildings,
+  loadMarketArcade,
   loadMarketSign,
   loadTrees,
 ];
