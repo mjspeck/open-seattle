@@ -11,12 +11,15 @@ export interface Controls {
   forward: number;
   run: boolean;
   jump: boolean;
+  /** -1 down to 1 up, for the drone. */
+  lift: number;
   /** Radians to turn since the last read, to the right and downwards. */
   turn: number;
   pitch: number;
   /** Pressed since the last read. */
   toggleView: boolean;
   restart: boolean;
+  toggleDrone: boolean;
 }
 
 export function createInput(canvas: HTMLCanvasElement) {
@@ -111,6 +114,14 @@ export function createInput(canvas: HTMLCanvasElement) {
     tap(code: string): void {
       if (enabled) hit.add(code);
     },
+    /** An on-screen button held down or let go. */
+    hold(code: string, down: boolean): void {
+      if (!down) keys.delete(code);
+      else if (enabled) {
+        keys.add(code);
+        hit.add(code);
+      }
+    },
     read(): Controls {
       const controls: Controls = {
         right:
@@ -122,10 +133,12 @@ export function createInput(canvas: HTMLCanvasElement) {
           held("ShiftLeft", "ShiftRight") === 1 ||
           Math.hypot(stick.right, stick.forward) > 1.6,
         jump: held("Space") === 1,
+        lift: held("Space", "KeyE") - held("KeyQ", "KeyX"),
         turn,
         pitch,
         toggleView: hit.has("KeyV"),
         restart: hit.has("KeyR"),
+        toggleDrone: hit.has("KeyF"),
       };
       turn = pitch = 0;
       hit.clear();

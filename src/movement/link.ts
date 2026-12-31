@@ -13,6 +13,8 @@ export interface Stance {
   z: number;
   /** Radians clockwise from grid north. */
   yaw: number;
+  /** Set for the drone: metres NAVD88, and radians above the horizon. */
+  drone?: { height: number; pitch: number };
 }
 
 function stance(lat: number, lon: number, heading: number): Stance {
@@ -34,6 +36,10 @@ export function stanceFromHash(hash: string): Stance {
       there.z >= minZ - ROUNDING &&
       there.z <= maxZ + ROUNDING
     ) {
+      if (view.drone) {
+        const { height, tilt } = view.drone;
+        return { ...there, drone: { height, pitch: tilt * RAD } };
+      }
       return there;
     }
   }
@@ -41,7 +47,15 @@ export function stanceFromHash(hash: string): Stance {
   return stance(lat, lon, heading);
 }
 
-export function hashFromStance({ x, z, yaw }: Stance): string {
+export function hashFromStance({ x, z, yaw, drone }: Stance): string {
   const { lat, lon } = toLatLon({ x, z });
-  return formatAt({ lat, lon, heading: yaw / RAD - gridCorrection(lon) });
+  const heading = yaw / RAD - gridCorrection(lon);
+  if (!drone) return formatAt({ lat, lon, heading });
+  const { height, pitch } = drone;
+  return formatAt({
+    lat,
+    lon,
+    heading,
+    drone: { height, tilt: pitch / RAD },
+  });
 }

@@ -35,3 +35,21 @@ test("a link to the edge of the map stays there", () => {
     assert.ok(Math.hypot(back.x - x, back.z - z) < 1, `${x},${z}`);
   }
 });
+
+test("a drone link keeps its height, tilt and heading, and an old link stays on foot", () => {
+  const stance = {
+    x: -120.4,
+    z: 88.9,
+    yaw: 2,
+    drone: { height: 112.3, pitch: -Math.PI / 2 },
+  };
+  const back = stanceFromHash(hashFromStance(stance));
+  assert.ok(Math.hypot(back.x - stance.x, back.z - stance.z) < 1);
+  assert.ok(Math.abs(back.yaw - stance.yaw) < Math.PI / 180);
+  assert.deepEqual(back.drone, stance.drone);
+  assert.equal(stanceFromHash("#at=47.60825,-122.3415,90").drone, undefined);
+  assert.equal(
+    stanceFromHash("#at=38.8977,-77.0365,90&drone=100,0").drone,
+    undefined,
+  );
+});

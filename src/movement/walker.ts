@@ -57,14 +57,16 @@ export class Walker {
 
   /**
    * Stands the walker at a spot, on the ground or on a surface within a step of it, or on a deck
-   * over deep water. Returns false, and stays put, where there is only deep water.
+   * over deep water. With `from`, on the highest surface at or below that height instead.
+   * Returns false, and stays put, where there is only deep water.
    */
-  place(x: number, z: number): boolean {
+  place(x: number, z: number, from?: number): boolean {
     const { land } = this;
     const { minX, maxX, minZ, maxZ } = land.limits;
     const toX = Math.min(Math.max(x, minX), maxX);
     const toZ = Math.min(Math.max(z, minZ), maxZ);
-    let y = this.support(toX, toZ, land.groundAt(toX, toZ));
+    const ground = land.groundAt(toX, toZ);
+    let y = this.support(toX, toZ, from === undefined ? ground : from - STEP);
     const deep = land.seaLevel - WADE;
     if (y < deep) {
       const deck = land.surfaceAt(toX, toZ, Number.POSITIVE_INFINITY);
@@ -113,6 +115,54 @@ export class Walker {
       if (ground < deep && from >= deep) return null;
     }
     return { x, z };
+  }
+
+  /**
+   * Where walking straight from a spot towards another ends, or null if something is in the way.
+   * The walker itself stays put.
+   */
+  walkTo(
+    from: { x: number; y: number; z: number },
+    toX: number,
+    toZ: number,
+  ): { x: number; y: number; z: number } | null {
+    const { x, y, z, grounded } = this;
+    this.x = from.x;
+    this.y = from.y;
+    this.z = from.z;
+    this.grounded = true;
+    const strides = Math.ceil(Math.hypot(toX - from.x, toZ - from.z) / 0.5);
+    let open = true;
+    for (let left = strides; open && left > 0; left--) {
+      const move = this.tryMove(
+        this.x + (toX - this.x) / left,
+        this.z + (toZ - this.z) / left,
+      );
+      // A stride that starts on a wall is not pushed back, so look for the crossing too.
+      const knee = this.y + STEP + 0.01;
+      if (
+        move &&
+        this.land.walls.reach(
+          { x: this.x, y: knee, z: this.z },
+          { x: move.x, y: knee, z: move.z },
+        ) === 1
+      ) {
+        this.x = move.x;
+        this.z = move.z;
+        this.y = this.support(this.x, this.z, this.y);
+      } else {
+        open = false;
+      }
+    }
+    const end =
+      open && Math.hypot(this.x - toX, this.z - toZ) < 0.35
+        ? { x: this.x, y: this.y, z: this.z }
+        : null;
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.grounded = grounded;
+    return end;
   }
 
   update(seconds: number, intent: Intent): void {
