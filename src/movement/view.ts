@@ -1,34 +1,9 @@
-// First and third person cameras, and the simple figure seen in third person.
-import {
-  CapsuleGeometry,
-  Group,
-  Mesh,
-  MeshLambertMaterial,
-  type PerspectiveCamera,
-  SphereGeometry,
-  Vector3,
-} from "three";
+// First and third person cameras.
+import { type PerspectiveCamera, Vector3 } from "three";
 import { EYE, type Walker } from "./walker.ts";
 import type { Walls } from "./walls.ts";
 
 const BEHIND = 4.5;
-
-export function createFigure(): Group {
-  const figure = new Group();
-  const coat = new Mesh(
-    new CapsuleGeometry(0.25, 0.9, 4, 12),
-    new MeshLambertMaterial({ color: 0xb8452f }),
-  );
-  coat.position.y = 0.7;
-  const head = new Mesh(
-    new SphereGeometry(0.16, 16, 12),
-    new MeshLambertMaterial({ color: 0xd9b59a }),
-  );
-  head.position.y = 1.57;
-  coat.castShadow = head.castShadow = true;
-  figure.add(coat, head);
-  return figure;
-}
 
 export interface Eye {
   camera: PerspectiveCamera;
