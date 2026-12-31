@@ -1,5 +1,7 @@
 import { Timer, Vector3 } from "three";
 import { CITY } from "./city.ts";
+import { goInDrone, goOnFoot } from "./map/go.ts";
+import { createMap } from "./map/map.ts";
 import { Drone } from "./movement/drone.ts";
 import { createFigure } from "./movement/figure.ts";
 import { createInput } from "./movement/input.ts";
@@ -52,8 +54,27 @@ const NECK = 1.45;
 const SHADOW_LEAD = 150;
 
 const input = createInput(renderer.domElement);
-const screen = createScreen({
+const map = await createMap({
+  dataUrl,
+  heightAt: ground.heightAt,
+  seaLevel: ground.seaLevel,
   onOpen: (open) => input.setEnabled(!open),
+  onGo: ({ x, z }, buildings) => {
+    if (flying) {
+      goInDrone(drone, buildings, x, z);
+    } else {
+      goOnFoot(walker, walls, buildings, x, z);
+      pitch = 0;
+    }
+    publish();
+  },
+});
+const screen = createScreen({
+  onOpen: (open) => {
+    input.setEnabled(!open);
+    map.setHidden(open);
+  },
+  onMap: () => map.open(),
   onTap: (code) => input.tap(code),
   onHold: (code, down) => input.hold(code, down),
 });
@@ -77,8 +98,12 @@ function setFlying(value: boolean): void {
 
 function arrive(hash: string): void {
   let there = stanceFromHash(hash);
+  // On the highest surface there, so that a link written on a deck or a stair comes back to it.
   // A drone may hang over the bay, where nobody can stand.
-  if (!walker.place(there.x, there.z) && !there.drone) {
+  if (
+    !walker.place(there.x, there.z, Number.POSITIVE_INFINITY) &&
+    !there.drone
+  ) {
     there = stanceFromHash("");
     walker.place(there.x, there.z);
   }
@@ -169,7 +194,10 @@ renderer.setAnimationLoop((time) => {
     sinceLink = 0;
     publish();
   }
-  stage.render();
+  const visitor = flying ? drone : walker;
+  map.update(visitor.x, visitor.z, yaw, flying);
+  // The full map covers the whole view.
+  if (!map.isOpen) stage.render();
 
   // Only after the first view, so that the walk starts no later for the mountains.
   if (!askedForDistance) {

@@ -9,6 +9,20 @@
   },
   "limits": { "minX": -400, "maxX": 400, "minZ": -440, "maxZ": 440 },
   "start": { "lat": 47.608719, "lon": -122.340263, "heading": 238 },
+  "places": [
+    {
+      "name": "Pike Place Market",
+      "x": 41,
+      "z": -61,
+      "source": "Middle of the Main Arcade, from ARCADE in pipeline/buildings.py (City building outlines)"
+    },
+    {
+      "name": "Great Wheel",
+      "x": -78.4,
+      "z": 232.9,
+      "source": "Hub of the wheel, from src/world/great-wheel.ts (USGS point cloud)"
+    }
+  ],
   "carriedStreets": {
     "names": "Pike Place, and Pike Street from 1st Avenue to it",
     "centreline": [

@@ -26,6 +26,7 @@ import {
   SRGBColorSpace,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { coverage } from "./drape.ts";
 import type { PartContext, Wall, WorldPart } from "./part.ts";
 
 type Point = [number, number];
@@ -55,6 +56,7 @@ export const CORNER: Point[] = [
   [62, -20],
   at(HALL, 14),
 ];
+const onCorner = coverage([[CORNER]]);
 /** Heights above the floor. The roof under the sign must stay below the "Farmers Market" board. */
 const CEILING = 3.45;
 const LOW_ROOF = 3.8;
@@ -279,17 +281,6 @@ export function floorProfile(
     const a = heights[i] as number;
     return a + ((heights[i + 1] as number) - a) * (t - i);
   };
-}
-
-function inside([x, z]: Point, ring: Point[]): boolean {
-  let within = false;
-  ring.forEach(([ax, az], i) => {
-    const [bx, bz] = ring[(i + 1) % ring.length] as Point;
-    if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) {
-      within = !within;
-    }
-  });
-  return within;
 }
 
 interface Build {
@@ -717,7 +708,7 @@ export async function loadMarketArcade(
       const d = (x - ORIGIN[0]) * IN[0] + (z - ORIGIN[1]) * IN[1];
       let height: number | null = null;
       if (s >= HALL && s <= END && d >= 0 && d <= DEPTH) height = floor(s);
-      else if (inside([x, z], CORNER)) height = hall;
+      else if (onCorner(x, z)) height = hall;
       return height !== null && height <= maxY ? height : null;
     },
   };

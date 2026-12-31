@@ -231,11 +231,7 @@ def bake_alley() -> dict[str, list[list[float]]]:
 
 
 def bake_surfaces() -> dict[str, Any]:
-    streets = [
-        (g, p)
-        for g, p in fetch("streets")
-        if p["STATUS"] != "OUTSVC" and g.distance(CLIP) < 20
-    ]
+    streets = open_streets()
     road_parts: list[BaseGeometry] = []
     brick_parts: list[BaseGeometry] = []
     for line, props in streets:
@@ -345,8 +341,33 @@ def bake_surfaces() -> dict[str, Any]:
         "yellow": [c for g in yellow for c in lines(g)],
         "white": [c for g in white for c in lines(g)],
         "crosswalks": [q for q in crosswalks if Polygon(q).within(CLIP)],
+        "names": bake_names(streets),
         "alley": bake_alley(),
     }
+
+
+def bake_names(streets: list[Feature]) -> list[dict[str, Any]]:
+    """The centre lines of each named street, for the map. Tunnels are left out."""
+    by_name: dict[str, list[BaseGeometry]] = {}
+    for line, props in streets:
+        name = " ".join(props["ONSTREET"].split())
+        if "TUNNEL" not in name:
+            by_name.setdefault(name, []).extend(pieces(line, LineString))
+    out = []
+    for name, parts in sorted(by_name.items()):
+        joined = linemerge(MultiLineString(parts)).intersection(CLIP).simplify(0.1)
+        paths = [points(line.coords) for line in pieces(joined, LineString)]
+        if paths:
+            out.append({"name": name, "paths": sorted(paths)})
+    return out
+
+
+def open_streets() -> list[Feature]:
+    return [
+        (g, p)
+        for g, p in fetch("streets")
+        if p["STATUS"] != "OUTSVC" and g.distance(CLIP) < 20
+    ]
 
 
 def bake_stairs() -> list[dict[str, Any]]:

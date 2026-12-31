@@ -24,6 +24,7 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { coverage } from "./drape.ts";
 import type { PartContext, Wall, WorldPart } from "./part.ts";
 
 /**
@@ -50,7 +51,7 @@ const SPOKES = 21; // on each side
 export const SPEED = (2 * Math.PI) / 180;
 
 /** The open deck at the end of the pier, as local [x, z]. */
-const DECK: [number, number][] = [
+export const DECK: [number, number][] = [
   [-104.5, 214],
   [-66, 215],
   [-50, 208],
@@ -59,6 +60,8 @@ const DECK: [number, number][] = [
   [-30, 262],
   [-83, 262],
 ];
+
+const onDeck = coverage([[DECK]]);
 
 const WHITE = new Color(0xe9ecee);
 const GLASS = new Color(0x1c2730);
@@ -266,7 +269,7 @@ function standing(groundAt: PartContext["groundAt"]): {
   const under = [slab(DECK, deck, 0.6)];
   for (let x = -102; x <= -30; x += 6) {
     for (let z = 216; z <= 260; z += 6) {
-      if (!inside(DECK, x, z)) continue;
+      if (!onDeck(x, z)) continue;
       const bed = groundAt(x, z) - 0.5;
       if (bed < deck - 1) {
         under.push(tube([x, bed, z], [x, deck - 0.5, z], 0.3, PILE, 6));
@@ -283,17 +286,6 @@ function standing(groundAt: PartContext["groundAt"]): {
       WHEEL.z - s * sin + t * cos,
     ]),
   };
-}
-
-function inside(outline: [number, number][], x: number, z: number): boolean {
-  let within = false;
-  outline.forEach(([x1, z1], i) => {
-    const [x2, z2] = outline[(i + 1) % outline.length] as [number, number];
-    if (z1 > z !== z2 > z && x < x1 + ((z - z1) / (z2 - z1)) * (x2 - x1)) {
-      within = !within;
-    }
-  });
-  return within;
 }
 
 function mesh(geometry: BufferGeometry, material: MeshLambertMaterial): Mesh {
@@ -353,7 +345,7 @@ export function buildGreatWheel(groundAt: PartContext["groundAt"]): WorldPart {
     object,
     walls,
     surfaceAt: (x, z, maxY) =>
-      WHEEL.deck <= maxY && inside(DECK, x, z) ? WHEEL.deck : null,
+      WHEEL.deck <= maxY && onDeck(x, z) ? WHEEL.deck : null,
     update(seconds) {
       angle = (angle + seconds * SPEED) % (Math.PI * 2);
       place();

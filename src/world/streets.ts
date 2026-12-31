@@ -37,6 +37,8 @@ export interface StreetData {
   white: Point[][];
   crosswalks: Point[][];
   stairs: StairRecord[];
+  /** Centre lines of the named streets, as the City names them. The map draws from them. */
+  names: { name: string; paths: Point[][] }[];
   alley?: AlleyData;
 }
 
