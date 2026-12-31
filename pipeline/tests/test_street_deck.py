@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from pipeline.street_deck import Returns, carries, street_height
+from pipeline.street_deck import Returns, carries, street_height, surface
 
 
 class StreetDeckTest(unittest.TestCase):
