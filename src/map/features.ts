@@ -80,13 +80,14 @@ export function waterPolygons(
   const out: Point[][] = [];
   let upper = Array.from(
     { length: cols + 1 },
-    (_, i) => heightAt(minX + i * step, minZ) - level,
+    (_, i) => heightAt(Math.min(minX + i * step, maxX), minZ) - level,
   );
   for (let row = 0; row < rows; row++) {
     const z = minZ + row * step;
+    const next = Math.min(z + step, maxZ);
     const lower = Array.from(
       { length: cols + 1 },
-      (_, i) => heightAt(minX + i * step, z + step) - level,
+      (_, i) => heightAt(Math.min(minX + i * step, maxX), next) - level,
     );
     /** Where the run of whole water squares began. */
     let run: number | null = null;
@@ -95,19 +96,20 @@ export function waterPolygons(
       out.push([
         [run, z],
         [end, z],
-        [end, z + step],
-        [run, z + step],
+        [end, next],
+        [run, next],
       ]);
       run = null;
     };
     for (let col = 0; col < cols; col++) {
       const x = minX + col * step;
+      const right = Math.min(x + step, maxX);
       // Round the square: each corner, then where the shore crosses the side after it.
       const corners = [
         [x, z, upper[col] as number],
-        [x + step, z, upper[col + 1] as number],
-        [x + step, z + step, lower[col + 1] as number],
-        [x, z + step, lower[col] as number],
+        [right, z, upper[col + 1] as number],
+        [right, next, lower[col + 1] as number],
+        [x, next, lower[col] as number],
       ] as const;
       if (corners.every(([, , h]) => h < 0)) {
         run ??= x;
@@ -125,7 +127,7 @@ export function waterPolygons(
       });
       if (shape.length) out.push(shape);
     }
-    flush(minX + cols * step);
+    flush(maxX);
     upper = lower;
   }
   return out;

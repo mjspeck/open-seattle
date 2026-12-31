@@ -18,17 +18,19 @@ const PIER = "#b59a78";
 const OUTSIDE = "rgb(28 38 52 / 48%)";
 const INK = "#1c2935";
 const HALO = "rgb(255 255 255 / 90%)";
-/** Metres of land and water painted round the walkable limits. */
-export const MARGIN = 250;
-/** Metres between the heights the shore is drawn from: the inner ground grid's own step. */
-const SHORE_STEP = 2;
-
-export const PAINTED: Bounds = {
-  minX: CITY.limits.minX - MARGIN,
-  maxX: CITY.limits.maxX + MARGIN,
-  minZ: CITY.limits.minZ - MARGIN,
-  maxZ: CITY.limits.maxZ + MARGIN,
+/** Metres round the walkable limits that the corner map can show. */
+const RIM = 250;
+export const NEAR: Bounds = {
+  minX: CITY.limits.minX - RIM,
+  maxX: CITY.limits.maxX + RIM,
+  minZ: CITY.limits.minZ - RIM,
+  maxZ: CITY.limits.maxZ + RIM,
 };
+/** All that is painted: as far as the outer ground grid, more than the full map can zoom out to. */
+const PAINTED: Bounds = { minX: -1200, maxX: 1200, minZ: -1200, maxZ: 1200 };
+/** Metres between the heights the shore is drawn from: the steps of the two ground grids. */
+const SHORE_STEP = 2;
+const FAR_STEP = 8;
 
 export interface Sources {
   streets: StreetData;
@@ -94,7 +96,16 @@ export function buildArt(sources: Sources): Art {
     limits.maxX - limits.minX,
     limits.maxZ - limits.minZ,
   );
-  const water = waterPolygons(heightAt, seaLevel, PAINTED, SHORE_STEP);
+  // Fine near the visitor, coarse in the four strips round that.
+  const water = (
+    [
+      [NEAR, SHORE_STEP],
+      [{ ...PAINTED, maxZ: NEAR.minZ }, FAR_STEP],
+      [{ ...PAINTED, minZ: NEAR.maxZ }, FAR_STEP],
+      [{ ...NEAR, minX: PAINTED.minX, maxX: NEAR.minX }, FAR_STEP],
+      [{ ...NEAR, minX: NEAR.maxX, maxX: PAINTED.maxX }, FAR_STEP],
+    ] as const
+  ).flatMap(([area, step]) => waterPolygons(heightAt, seaLevel, area, step));
   return {
     water: areas(water.map((ring) => [ring])),
     pavement: areas(streets.areas.sidewalk),
@@ -155,12 +166,39 @@ export function paint(context: CanvasRenderingContext2D, art: Art): void {
   context.setLineDash([]);
 }
 
-/** Each named street's centre lines, under the name people use. */
-export function namedLines(streets: StreetData): Map<string, Point[][]> {
-  const out = new Map<string, Point[][]>();
+/** Radians a street may bend and still be one straight run, to write a name along. */
+const BEND = 0.09;
+
+export type Segment = readonly [Point, Point];
+
+/** A path as straight runs: each from one end of a stretch that hardly bends to the other. */
+function runs(path: readonly Point[]): Segment[] {
+  const out: Segment[] = [];
+  let from = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [ax, az] = path[from] as Point;
+    const [x, z] = path[i] as Point;
+    const next = path[i + 1];
+    if (next) {
+      const bend =
+        Math.atan2(next[1] - z, next[0] - x) - Math.atan2(z - az, x - ax);
+      if (Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))) < BEND) continue;
+    }
+    out.push([
+      [ax, az],
+      [x, z],
+    ]);
+    from = i;
+  }
+  return out;
+}
+
+/** Each named street's straight runs, under the name people use. */
+export function namedRuns(streets: StreetData): Map<string, Segment[]> {
+  const out = new Map<string, Segment[]>();
   for (const { name, paths } of streets.names) {
     const shown = streetName(name);
-    out.set(shown, [...(out.get(shown) ?? []), ...paths]);
+    out.set(shown, [...(out.get(shown) ?? []), ...paths.flatMap(runs)]);
   }
   return out;
 }
@@ -215,7 +253,7 @@ function write(
 export function paintLabels(
   context: CanvasRenderingContext2D,
   view: MapView,
-  lines: Map<string, Point[][]>,
+  lines: Map<string, Segment[]>,
 ): void {
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -240,23 +278,19 @@ export function paintLabels(
   context.font = "600 12px system-ui, sans-serif";
   const screen = { minX: 0, maxX: view.width, minZ: 0, maxZ: view.height };
   const spans: { name: string; length: number; line: number[] }[] = [];
-  for (const [name, paths] of lines) {
-    let best: { length: number; line: number[] } | null = null;
-    for (const path of paths) {
-      for (let i = 1; i < path.length; i++) {
-        const a = toScreen(view, ...(path[i - 1] as Point));
-        const b = toScreen(view, ...(path[i] as Point));
-        const seen = clip(a, b, screen);
-        if (!seen) continue;
-        const length = Math.hypot(seen[2] - seen[0], seen[3] - seen[1]);
-        if (!best || length > best.length) best = { length, line: seen };
-      }
+  for (const [name, segments] of lines) {
+    for (const [from, to] of segments) {
+      const line = clip(toScreen(view, ...from), toScreen(view, ...to), screen);
+      if (!line) continue;
+      const length = Math.hypot(line[2] - line[0], line[3] - line[1]);
+      spans.push({ name, length, line });
     }
-    if (best) spans.push({ name, ...best });
   }
-  // Long streets first: they are the ones people steer by.
+  // Long stretches first: those are the streets people steer by. One name each.
   spans.sort((a, b) => b.length - a.length);
+  const written = new Set<string>();
   for (const { name, length, line } of spans) {
+    if (written.has(name)) continue;
     const w = context.measureText(name).width;
     if (w > length) continue;
     const [ax = 0, ay = 0, bx = 0, by = 0] = line;
@@ -275,6 +309,7 @@ export function paintLabels(
       if (t < half || t > 1 - half) continue;
       if (taken.some((other) => clash(spot, other))) continue;
       taken.push(spot);
+      written.add(name);
       context.save();
       context.translate(spot.x, spot.y);
       context.rotate(angle);

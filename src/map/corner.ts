@@ -1,7 +1,7 @@
 // The corner map: round, and turned so that the way the visitor faces is up.
 import { CITY } from "../city.ts";
 import { gridCorrection } from "../projection.ts";
-import { type Art, PAINTED, paint, paintVisitor } from "./draw.ts";
+import { type Art, NEAR, paint, paintVisitor } from "./draw.ts";
 
 /** Metres from the middle of the corner map to its rim: on foot, and in the drone. */
 const ON_FOOT = 80;
@@ -12,8 +12,8 @@ const SHARP = 2;
 export function createCorner(art: Art, onPick: () => void) {
   // The still parts, painted once.
   const still = document.createElement("canvas");
-  still.width = (PAINTED.maxX - PAINTED.minX) * SHARP;
-  still.height = (PAINTED.maxZ - PAINTED.minZ) * SHARP;
+  still.width = (NEAR.maxX - NEAR.minX) * SHARP;
+  still.height = (NEAR.maxZ - NEAR.minZ) * SHARP;
   const paper = still.getContext("2d", { alpha: false });
   if (paper) {
     paper.setTransform(
@@ -21,8 +21,8 @@ export function createCorner(art: Art, onPick: () => void) {
       0,
       0,
       SHARP,
-      -PAINTED.minX * SHARP,
-      -PAINTED.minZ * SHARP,
+      -NEAR.minX * SHARP,
+      -NEAR.minZ * SHARP,
     );
     paint(paper, art);
   }
@@ -72,8 +72,8 @@ export function createCorner(art: Art, onPick: () => void) {
       context.translate(-x, -z);
       context.drawImage(
         still,
-        PAINTED.minX,
-        PAINTED.minZ,
+        NEAR.minX,
+        NEAR.minZ,
         still.width / SHARP,
         still.height / SHARP,
       );

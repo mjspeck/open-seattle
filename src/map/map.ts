@@ -4,7 +4,7 @@ import type { BuildingRecord } from "../world/buildings.ts";
 import { DECK } from "../world/great-wheel.ts";
 import type { StreetData } from "../world/streets.ts";
 import { createCorner } from "./corner.ts";
-import { buildArt, namedLines } from "./draw.ts";
+import { buildArt, namedRuns } from "./draw.ts";
 import { type Footprint, footprints } from "./features.ts";
 import { createFullMap, type Spot } from "./full.ts";
 
@@ -34,7 +34,7 @@ export async function createMap(options: {
   });
   const full = createFullMap({
     art,
-    lines: namedLines(streets),
+    lines: namedRuns(streets),
     onOpen: options.onOpen,
     onGo: (spot) => options.onGo(spot, buildings),
   });

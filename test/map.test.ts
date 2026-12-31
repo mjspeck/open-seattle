@@ -284,4 +284,14 @@ test("every baked street has a name people would say", () => {
     assert.ok(names.has(name), name);
   }
   assert.ok(![...names].some((name) => /TUNNEL|Tunnel/.test(name)));
+  // 1st Avenue runs from one side of the map to the other: a partial download would leave a gap.
+  const avenue = streets.names.find((s) => s.name === "1ST AVE")?.paths ?? [];
+  const length = avenue
+    .flatMap((path) => path.slice(1).map((b, i) => [path[i], b] as const))
+    .reduce(
+      (sum, [[ax, az] = [0, 0], [bx, bz]]) =>
+        sum + Math.hypot(bx - ax, bz - az),
+      0,
+    );
+  assert.ok(length > 700, `${length}`);
 });

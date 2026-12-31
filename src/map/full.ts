@@ -1,7 +1,12 @@
 // The full map: north up, drag to pan, wheel, pinch or buttons to zoom, and Go here.
 import { CITY } from "../city.ts";
-import type { Point } from "../world/stairs.ts";
-import { type Art, paint, paintLabels, paintVisitor } from "./draw.ts";
+import {
+  type Art,
+  paint,
+  paintLabels,
+  paintVisitor,
+  type Segment,
+} from "./draw.ts";
 import {
   clampView,
   type MapView,
@@ -27,7 +32,7 @@ export interface Spot {
 
 export function createFullMap(options: {
   art: Art;
-  lines: Map<string, Point[][]>;
+  lines: Map<string, Segment[]>;
   onOpen(open: boolean): void;
   onGo(spot: Spot): void;
 }) {
