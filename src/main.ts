@@ -1,8 +1,9 @@
 import { Timer } from "three";
 import { CITY } from "./city.ts";
+import { createFigure } from "./movement/figure.ts";
 import { createInput } from "./movement/input.ts";
 import { hashFromStance, stanceFromHash } from "./movement/link.ts";
-import { aim, createFigure } from "./movement/view.ts";
+import { aim } from "./movement/view.ts";
 import { Walker } from "./movement/walker.ts";
 import { Walls } from "./movement/walls.ts";
 import { createStage } from "./scene.ts";
@@ -44,8 +45,8 @@ let yaw = 0;
 let pitch = 0;
 let first = true;
 let linked = "";
-const figure = createFigure();
-scene.add(figure);
+const figure = createFigure(walker);
+scene.add(figure.object);
 
 function arrive(hash: string): void {
   let there = stanceFromHash(hash);
@@ -94,11 +95,10 @@ renderer.setAnimationLoop((time) => {
   if (controls.restart) arrive("");
   walker.update(seconds, { ...controls, yaw });
 
-  figure.visible = !first;
-  figure.position.set(walker.x, walker.y, walker.z);
-  figure.rotation.y = -yaw;
+  figure.object.visible = !first;
+  figure.update(seconds, yaw);
   aim({ camera, walker, walls, groundAt: ground.heightAt }, yaw, pitch, first);
-  stage.follow(figure.position);
+  stage.follow(figure.object.position);
   for (const part of parts) part.update?.(seconds);
 
   sinceLink += seconds;
