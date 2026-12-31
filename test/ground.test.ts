@@ -81,3 +81,68 @@ test("there is a way on foot from 1st Avenue down to the water", () => {
   }
   assert.ok(lowest < seaLevel + 3, `${lowest}`);
 });
+
+/** The ground `offset` metres to the left of a line, every 2 m along it. */
+function beside(line: number[][], offset: number): number[] {
+  const heights: number[] = [];
+  for (let i = 1; i < line.length; i++) {
+    const [ax = 0, az = 0] = line[i - 1] ?? [];
+    const [bx = 0, bz = 0] = line[i] ?? [];
+    const length = Math.hypot(bx - ax, bz - az);
+    const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
+    for (let s = 0; s <= length; s += 2) {
+      heights.push(
+        ground.heightAt(ax + dx * s - dz * offset, az + dz * s + dx * offset),
+      );
+    }
+  }
+  return heights;
+}
+
+test("Pike Place and the end of Pike Street are level across and gentle along", () => {
+  // Estimates from the 2021 lidar: its returns differ by 0.2 m or less across Pike Place, which
+  // falls about 4 m in 280 m. Before the streets were held up, the slope along it reached 0.34.
+  const [first = [], corner = [], ...rest] = CITY.carriedStreets.centreline;
+  const along = Math.hypot(56.2 - 79.7, -61 + 39.5);
+  // Pike Place starts a few metres on from the corner, where Post Alley's ramp opens.
+  const pastCorner = [
+    (corner[0] ?? 0) + ((56.2 - 79.7) / along) * 6,
+    (corner[1] ?? 0) + ((-61 + 39.5) / along) * 6,
+  ];
+  // The south half of this block of Pike Street is that ramp, so only the north half is road.
+  const blocks: [line: number[][], centre: number, offsets: number[]][] = [
+    [[first, corner], 3, [1, 5]],
+    [[pastCorner, ...rest], 0, [-4, -2, 2, 4]],
+  ];
+  for (const [line, centre, offsets] of blocks) {
+    const middle = beside(line, centre);
+    // The stations nearest the corner sit on the ramp's lip.
+    const end = centre ? middle.length - 3 : middle.length;
+    for (let i = 3; i < end; i++) {
+      const grade = Math.abs((middle[i] ?? 0) - (middle[i - 3] ?? 0)) / 6;
+      assert.ok(grade < 0.07, `grade ${grade} at station ${i}`);
+    }
+    for (const offset of offsets) {
+      const side = beside(line, offset);
+      for (let i = 0; i < end; i++) {
+        const rise = Math.abs((side[i] ?? 0) - (middle[i] ?? 0));
+        const cross = rise / Math.abs(offset - centre);
+        assert.ok(cross < 0.08, `cross ${cross}, ${offset} m, station ${i}`);
+      }
+    }
+  }
+});
+
+test("the way from the start to the market sign is street, and Post Alley still drops", () => {
+  const start = toLocal(CITY.start.lat, CITY.start.lon);
+  const level = ground.heightAt(start.x, start.z);
+  // The first 24 m on the start heading, which the USGS model showed falling 1.7 m.
+  for (let s = 0; s <= 24; s += 1) {
+    const x = start.x - 0.848 * s;
+    const z = start.z + 0.53 * s;
+    const height = ground.heightAt(x, z);
+    assert.ok(Math.abs(height - level) < 0.4, `${height} after ${s} m`);
+  }
+  // Lower Post Alley's open ramp, south of Pike Street.
+  assert.ok(ground.heightAt(84, -40) < level - 2);
+});
