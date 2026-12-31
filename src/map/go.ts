@@ -66,7 +66,7 @@ export function arriveOnFoot(
   x: number,
   z: number,
 ): void {
-  if (dry(walker, x, z) && walker.place(x, z, Number.POSITIVE_INFINITY)) {
+  if (walker.place(x, z, Number.POSITIVE_INFINITY)) {
     // A link's rounding may leave a spot a hair inside the wall its writer leaned on.
     const clear = walls.push(x, z, RADIUS, walker.y + STEP, walker.y + HEIGHT);
     landWalker(

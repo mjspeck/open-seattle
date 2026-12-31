@@ -323,11 +323,19 @@ test("a link to where nobody can stand arrives on a safe spot nearby", () => {
   }
 });
 
+test("a link to shallow water, where one can wade, stays there", () => {
+  const walker = new Walker(land);
+  const there = stanceFromHash("#at=47.608920,-122.345556,359");
+  arriveOnFoot(walker, walls, buildings, there.x, there.z);
+  assert.ok(walker.y < seaLevel);
+  assert.ok(Math.hypot(walker.x - there.x, walker.z - there.z) <= RADIUS);
+});
+
 test("a link copied from the game comes back to the same spot", () => {
   const walker = new Walker(land);
   const start = stanceFromHash("");
   walker.place(start.x, start.z);
-  // A fixed wander from the start, which leans on walls and passes under roofs.
+  // A fixed wander from the start, which leans on walls, passes under roofs and wades.
   let seed = 1;
   const random = (): number => {
     seed = (seed * 48271) % 2147483647;
@@ -345,7 +353,7 @@ test("a link copied from the game comes back to the same spot", () => {
         jump: false,
       });
     }
-    if (walker.y >= seaLevel) spots.push({ x: walker.x, z: walker.z });
+    spots.push({ x: walker.x, z: walker.z });
   }
   const back = new Walker(land);
   const moved = spots.filter((spot) => {
