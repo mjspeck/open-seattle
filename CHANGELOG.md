@@ -4,7 +4,7 @@ Named landmarks and walkable regions added to the city. Newest first. Other chan
 
 ## 31 December 2026
 
-From commit [6f88ffb](https://github.com/mjspeck/open-seattle/commit/6f88ffb6a10e48e6d5df3267ea37d910f49bc437).
+From [pull request #56](https://github.com/mjspeck/open-seattle/pull/56).
 
 ### Regions
 
