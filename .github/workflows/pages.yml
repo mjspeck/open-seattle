@@ -12,6 +12,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ci:
+    # The changelog job in ci.yml asks for this. A caller that grants less cannot start.
+    permissions:
+      contents: write
     uses: ./.github/workflows/ci.yml
     with:
       pages: true
